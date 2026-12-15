@@ -16,7 +16,9 @@ from .history.store import HistoryStore
 from .logging_setup import setup_logging
 from .pipeline import TranslationPipeline
 from .stt.groq_stt import GroqTranscriber
+from .stt.vosk_stt import VoskTranscriber
 from .translate.deepseek import DeepSeekTranslator
+from .translate.mymemory import MyMemoryTranslator
 from .tts.edge_tts import EdgeTTSSynthesizer
 
 
@@ -47,18 +49,34 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Файл не найден: {audio_path}", file=sys.stderr)
         return 1
 
-    stt = GroqTranscriber(
-        api_key=cfg.groq_api_key,
-        model=args.model or cfg.groq_model,
-        base_url=cfg.groq_base_url,
-        timeout=cfg.groq_timeout,
-    )
-    translator = DeepSeekTranslator(
-        api_key=cfg.deepseek_api_key,
-        base_url=cfg.deepseek_base_url,
-        model=cfg.deepseek_model,
-        timeout=cfg.deepseek_timeout,
-    )
+    if cfg.stt_provider == "groq" or (cfg.stt_provider == "auto" and cfg.groq_api_key):
+        stt = GroqTranscriber(
+            api_key=cfg.groq_api_key,
+            model=args.model or cfg.groq_model,
+            base_url=cfg.groq_base_url,
+            timeout=cfg.groq_timeout,
+        )
+    else:
+        stt = VoskTranscriber(
+            models_dir=cfg.vosk_models_dir,
+            model_dir=cfg.vosk_model_dir,
+            auto_download=cfg.vosk_auto_download,
+        )
+    if cfg.translate_provider == "deepseek" or (
+        cfg.translate_provider == "auto" and cfg.deepseek_api_key
+    ):
+        translator = DeepSeekTranslator(
+            api_key=cfg.deepseek_api_key,
+            base_url=cfg.deepseek_base_url,
+            model=cfg.deepseek_model,
+            timeout=cfg.deepseek_timeout,
+        )
+    else:
+        translator = MyMemoryTranslator(
+            base_url=cfg.mymemory_base_url,
+            timeout=cfg.mymemory_timeout,
+            email=cfg.mymemory_email,
+        )
     tts = (
         EdgeTTSSynthesizer(rate=cfg.tts_rate, volume=cfg.tts_volume)
         if args.tts_out

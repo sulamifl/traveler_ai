@@ -6,11 +6,9 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /
     envVars:
-      - key: DEEPSEEK_API_KEY
-        sync: false
-      - key: GROQ_API_KEY
-        sync: false
-      - key: GROQ_MODEL
-        value: whisper-large-v3-turbo
+      - key: TRANSLATE_PROVIDER
+        value: mymemory
+      - key: STT_PROVIDER
+        value: vosk
       - key: LOG_LEVEL
         value: INFO

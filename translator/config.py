@@ -42,25 +42,48 @@ def _env_float(name: str, default: float) -> float:
         raise ValueError(f"{name} должен быть числом, получено: {raw!r}") from exc
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
 @dataclass(frozen=True)
 class Config:
     """Настройки приложения.
 
-    Все поля имеют дефолты, чтобы приложение запускалось «из коробки»
-    (кроме `deepseek_api_key`, который нужен только для перевода).
+    Все поля имеют дефолты, чтобы приложение запускалось «из коробки»:
+    перевод и распознавание речи работают бесплатно и без API-ключей.
     """
 
-    # STT (Groq Whisper API)
+    # STT: по умолчанию локальный Vosk (бесплатно, без ключа)
+    stt_provider: str = "vosk"
+    vosk_models_dir: str = "models/vosk"
+    vosk_model_dir: Optional[str] = None
+    vosk_auto_download: bool = True
+
+    # STT (опционально Groq Whisper API, если задан ключ)
     groq_api_key: Optional[str] = None
     groq_model: str = "whisper-large-v3-turbo"
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_timeout: float = 60.0
 
-    # Перевод
+    # Перевод: по умолчанию бесплатный MyMemory (без ключа)
+    translate_provider: str = "mymemory"
+    mymemory_base_url: str = "https://api.mymemory.translated.net/get"
+    mymemory_timeout: float = 20.0
+    mymemory_email: Optional[str] = None
+
+    # Перевод (опционально DeepSeek, если задан ключ)
     deepseek_api_key: Optional[str] = None
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-chat"
     deepseek_timeout: float = 30.0
+
+    # OCR (Tesseract)
+    tesseract_cmd: Optional[str] = None
+    tesseract_tessdata_dir: Optional[str] = None
 
     # TTS
     tts_rate: str = "+0%"
@@ -81,15 +104,32 @@ class Config:
     def from_env(cls) -> "Config":
         """Собрать конфиг из переменных окружения."""
         return cls(
+            stt_provider=(_env_str("STT_PROVIDER", cls.stt_provider) or cls.stt_provider).lower(),
+            vosk_models_dir=_env_str("VOSK_MODELS_DIR", cls.vosk_models_dir)
+            or cls.vosk_models_dir,
+            vosk_model_dir=_env_str("VOSK_MODEL_DIR"),
+            vosk_auto_download=_env_bool("VOSK_AUTO_DOWNLOAD", cls.vosk_auto_download),
             groq_api_key=_env_str("GROQ_API_KEY"),
             groq_model=_env_str("GROQ_MODEL", cls.groq_model) or cls.groq_model,
             groq_base_url=_env_str("GROQ_BASE_URL", cls.groq_base_url) or cls.groq_base_url,
             groq_timeout=_env_float("GROQ_TIMEOUT", cls.groq_timeout),
+            translate_provider=(
+                _env_str("TRANSLATE_PROVIDER", cls.translate_provider)
+                or cls.translate_provider
+            ).lower(),
+            mymemory_base_url=(
+                _env_str("MYMEMORY_BASE_URL", cls.mymemory_base_url)
+                or cls.mymemory_base_url
+            ),
+            mymemory_timeout=_env_float("MYMEMORY_TIMEOUT", cls.mymemory_timeout),
+            mymemory_email=_env_str("MYMEMORY_EMAIL"),
             deepseek_api_key=_env_str("DEEPSEEK_API_KEY"),
             deepseek_base_url=_env_str("DEEPSEEK_BASE_URL", cls.deepseek_base_url)
             or cls.deepseek_base_url,
             deepseek_model=_env_str("DEEPSEEK_MODEL", cls.deepseek_model) or cls.deepseek_model,
             deepseek_timeout=_env_float("DEEPSEEK_TIMEOUT", cls.deepseek_timeout),
+            tesseract_cmd=_env_str("TESSERACT_CMD"),
+            tesseract_tessdata_dir=_env_str("TESSDATA_PREFIX"),
             tts_rate=_env_str("TTS_RATE", cls.tts_rate) or cls.tts_rate,
             tts_volume=_env_str("TTS_VOLUME", cls.tts_volume) or cls.tts_volume,
             audio_sample_rate=_env_int("AUDIO_SAMPLE_RATE", cls.audio_sample_rate),

@@ -286,16 +286,17 @@ def test_groq_transcriber_returns_result(tmp_path):
             {"start": 0.0, "end": 1.0, "text": "Привет мир"},
         ]
 
-    class _FakeAudio:
+    class _FakeTranscriptions:
         def __init__(self):
             self.calls = []
-
-        def transcriptions(self):
-            return self
 
         def create(self, **kwargs):
             self.calls.append(kwargs)
             return _FakeResponse()
+
+    class _FakeAudio:
+        def __init__(self):
+            self.transcriptions = _FakeTranscriptions()
 
     class _FakeClient:
         def __init__(self):
@@ -360,6 +361,69 @@ def test_ar_frame_without_describer_returns_503():
         data={"target_lang": "ru"},
     )
     assert resp.status_code == 503
+
+
+def test_translation_error_does_not_close_websocket():
+    class _BrokenTranslator:
+        def translate(self, text, target_lang, source_lang=None):
+            from translator.translate.deepseek import TranslationError
+
+            raise TranslationError("сервис перевода недоступен")
+
+    app = create_app(translator_factory=lambda: _BrokenTranslator())
+    client = TestClient(app)
+
+    with client.websocket_connect("/ws/err") as alice_ws:
+        alice_ws.send_json(
+            {"type": "join", "participant_id": "alice", "name": "Alice",
+             "language": "ru", "role": "speaker"}
+        )
+        alice_ws.receive_json()
+        with client.websocket_connect("/ws/err") as bob_ws:
+            bob_ws.send_json(
+                {"type": "join", "participant_id": "bob", "name": "Bob",
+                 "language": "en"}
+            )
+            bob_ws.receive_json()
+            alice_ws.send_json(
+                {"type": "speak", "participant_id": "alice",
+                 "text": "Привет", "source_lang": "ru"}
+            )
+            msg = alice_ws.receive_json()
+            assert msg["type"] == "error"
+            assert "перевода" in msg["message"]
+            # Соединение всё ещё живо: следующий запрос тоже получает ответ.
+            alice_ws.send_json({"type": "bogus"})
+            msg2 = alice_ws.receive_json()
+            assert msg2["type"] == "error"
+
+
+def test_reconnect_same_participant_id_replaces_old_connection():
+    app = create_app(translator_factory=lambda: _FakeTranslator())
+    client = TestClient(app)
+
+    with client.websocket_connect("/ws/re") as old_ws:
+        old_ws.send_json(
+            {"type": "join", "participant_id": "user1", "name": "Bob",
+             "language": "en"}
+        )
+        assert old_ws.receive_json()["type"] == "joined"
+
+        # Новое соединение с тем же ID до закрытия старого.
+        with client.websocket_connect("/ws/re") as new_ws:
+            new_ws.send_json(
+                {"type": "join", "participant_id": "user1", "name": "Bob",
+                 "language": "en"}
+            )
+            assert new_ws.receive_json()["type"] == "joined"
+
+            # Старое соединение было закрыто сервером.
+            with pytest.raises(Exception):
+                old_ws.receive_json()
+
+            # Закрытие старого сокета не должно удалить нового участника.
+            new_ws.send_json({"type": "leave", "participant_id": "user1"})
+            assert new_ws.receive_json()["type"] == "left"
 
 
 def test_join_duplicate_returns_error():

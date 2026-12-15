@@ -12,13 +12,21 @@ from translator.logging_setup import setup_logging
 
 def test_defaults(monkeypatch):
     for name in (
-        "WHISPER_MODEL",
-        "WHISPER_DEVICE",
-        "WHISPER_COMPUTE_TYPE",
+        "STT_PROVIDER",
+        "TRANSLATE_PROVIDER",
+        "VOSK_MODELS_DIR",
+        "VOSK_MODEL_DIR",
+        "VOSK_AUTO_DOWNLOAD",
+        "MYMEMORY_BASE_URL",
+        "MYMEMORY_TIMEOUT",
+        "MYMEMORY_EMAIL",
         "DEEPSEEK_API_KEY",
         "DEEPSEEK_BASE_URL",
         "DEEPSEEK_MODEL",
         "DEEPSEEK_TIMEOUT",
+        "GROQ_API_KEY",
+        "TESSERACT_CMD",
+        "TESSDATA_PREFIX",
         "TTS_RATE",
         "TTS_VOLUME",
         "AUDIO_SAMPLE_RATE",
@@ -30,8 +38,12 @@ def test_defaults(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
     cfg = Config.from_env()
-    assert cfg.whisper_model == "small"
+    assert cfg.stt_provider == "vosk"
+    assert cfg.translate_provider == "mymemory"
+    assert cfg.vosk_models_dir == "models/vosk"
+    assert cfg.vosk_auto_download is True
     assert cfg.deepseek_api_key is None
+    assert cfg.groq_api_key is None
     assert cfg.audio_sample_rate == 16_000
     assert cfg.audio_channels == 1
     assert cfg.history_db_path == "history.db"
@@ -39,17 +51,29 @@ def test_defaults(monkeypatch):
 
 
 def test_env_overrides(monkeypatch):
-    monkeypatch.setenv("WHISPER_MODEL", "medium")
+    monkeypatch.setenv("STT_PROVIDER", "GROQ")
+    monkeypatch.setenv("TRANSLATE_PROVIDER", "DeepSeek")
+    monkeypatch.setenv("VOSK_MODELS_DIR", "custom/models")
+    monkeypatch.setenv("VOSK_AUTO_DOWNLOAD", "false")
+    monkeypatch.setenv("MYMEMORY_EMAIL", "user@example.com")
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("AUDIO_SAMPLE_RATE", "8000")
     monkeypatch.setenv("DEEPSEEK_TIMEOUT", "5.5")
+    monkeypatch.setenv("TESSERACT_CMD", "C:/tess/tesseract.exe")
+    monkeypatch.setenv("TESSDATA_PREFIX", "C:/tess/tessdata")
     monkeypatch.setenv("LOG_LEVEL", "debug")
 
     cfg = Config.from_env()
-    assert cfg.whisper_model == "medium"
+    assert cfg.stt_provider == "groq"
+    assert cfg.translate_provider == "deepseek"
+    assert cfg.vosk_models_dir == "custom/models"
+    assert cfg.vosk_auto_download is False
+    assert cfg.mymemory_email == "user@example.com"
     assert cfg.deepseek_api_key == "sk-test"
     assert cfg.audio_sample_rate == 8000
     assert cfg.deepseek_timeout == 5.5
+    assert cfg.tesseract_cmd == "C:/tess/tesseract.exe"
+    assert cfg.tesseract_tessdata_dir == "C:/tess/tessdata"
     assert cfg.log_level == "DEBUG"
 
 

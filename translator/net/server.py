@@ -141,6 +141,23 @@ def create_app(
                 try:
                     if mtype == "join":
                         pid = msg["participant_id"]
+                        existing_ws = registry.connections.get(session_id, {}).get(pid)
+                        if (
+                            pid in session.participants
+                            and existing_ws is not None
+                            and existing_ws is not websocket
+                        ):
+                            # Переподключение тем же ID: заменяем старое соединение,
+                            # чтобы закрытие старого сокета не блокировало вход.
+                            registry.unregister(session_id, pid)
+                            try:
+                                session.remove_participant(pid)
+                            except SessionError:
+                                pass
+                            try:
+                                await existing_ws.close()
+                            except Exception:  # noqa: BLE001
+                                pass
                         session.add_participant(
                             pid,
                             msg.get("name", pid),
@@ -178,9 +195,16 @@ def create_app(
                         translator = _get_translator()
                         author_name = session.participants[pid].name
                         for target_id, target_lang in routes:
-                            result = translator.translate(
-                                text, target_lang=target_lang, source_lang=source_lang
-                            )
+                            try:
+                                result = translator.translate(
+                                    text, target_lang=target_lang, source_lang=source_lang
+                                )
+                            except Exception as exc:  # noqa: BLE001
+                                logger.warning("Ошибка перевода для %s: %s", target_id, exc)
+                                await websocket.send_json(
+                                    {"type": "error", "message": f"Ошибка перевода: {exc}"}
+                                )
+                                continue
                             _record_history(
                                 author=author_name,
                                 original_text=text,
@@ -208,15 +232,24 @@ def create_app(
 
                 except (SessionError, KeyError, ValueError) as exc:
                     await websocket.send_json({"type": "error", "message": str(exc)})
+                except Exception as exc:  # noqa: BLE001
+                    logger.exception("Ошибка обработки сообщения %s", mtype)
+                    await websocket.send_json(
+                        {"type": "error", "message": f"Внутренняя ошибка: {exc}"}
+                    )
 
         except WebSocketDisconnect:
             logger.info("WebSocket отключён: session=%s, participant=%s", session_id, participant_id)
             if participant_id:
-                registry.unregister(session_id, participant_id)
-                try:
-                    session.remove_participant(participant_id)
-                except SessionError:
-                    pass
+                # Старое соединение могло быть заменено новым с тем же ID:
+                # в этом случае не удаляем уже переподключившегося участника.
+                conns = registry.connections.get(session_id, {})
+                if conns.get(participant_id) is websocket:
+                    registry.unregister(session_id, participant_id)
+                    try:
+                        session.remove_participant(participant_id)
+                    except SessionError:
+                        pass
 
     @app.post("/stt")
     async def stt_endpoint(

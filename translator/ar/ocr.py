@@ -7,13 +7,49 @@
 from __future__ import annotations
 
 import logging
+import os
+import shutil
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_LANG = "eng"
 DEFAULT_MIN_CONFIDENCE = 40.0
+
+
+def _find_tesseract_cmd(explicit: Optional[str]) -> Optional[str]:
+    """Найти tesseract: аргумент → env → PATH → локальная portable-установка."""
+    candidates = [
+        explicit,
+        os.environ.get("TESSERACT_CMD"),
+        shutil.which("tesseract"),
+    ]
+    if os.name == "nt":
+        candidates.append(str(Path.home() / "tesseract" / "bin" / "tesseract.exe"))
+    for candidate in candidates:
+        if candidate and Path(candidate).exists():
+            return candidate
+    return None
+
+
+def _find_tessdata_dir(cmd: Optional[str]) -> Optional[str]:
+    """Найти папку tessdata рядом с найденным tesseract, если env не задан."""
+    env_dir = os.environ.get("TESSDATA_PREFIX")
+    if env_dir and Path(env_dir).is_dir():
+        return env_dir
+    if not cmd:
+        return None
+    exe_dir = Path(cmd).parent
+    for candidate in (
+        exe_dir.parent / "tessdata",
+        exe_dir / "tessdata",
+        exe_dir.parent / "share" / "tessdata",
+    ):
+        if candidate.is_dir() and any(candidate.glob("*.traineddata")):
+            return str(candidate)
+    return None
 
 
 class OCRError(RuntimeError):
@@ -52,6 +88,7 @@ class OCR:
         lang: str = DEFAULT_LANG,
         min_confidence: float = DEFAULT_MIN_CONFIDENCE,
         tesseract_cmd: Optional[str] = None,
+        tessdata_dir: Optional[str] = None,
     ) -> None:
         if not lang:
             raise ValueError("lang не может быть пустым")
@@ -60,6 +97,7 @@ class OCR:
         self.lang = lang
         self.min_confidence = min_confidence
         self.tesseract_cmd = tesseract_cmd
+        self.tessdata_dir = tessdata_dir
 
     def _ensure_pytesseract(self) -> Any:
         try:
@@ -68,8 +106,15 @@ class OCR:
             raise OCRError(
                 "pytesseract не установлен. Установите: pip install pytesseract Pillow"
             ) from exc
-        if self.tesseract_cmd:
-            pytesseract.pytesseract.tesseract_cmd = self.tesseract_cmd
+        cmd = self.tesseract_cmd or _find_tesseract_cmd(None)
+        if cmd:
+            pytesseract.pytesseract.tesseract_cmd = cmd
+        tessdata_dir = self.tessdata_dir or _find_tessdata_dir(cmd)
+        if tessdata_dir and not os.environ.get("TESSDATA_PREFIX"):
+            os.environ["TESSDATA_PREFIX"] = tessdata_dir
+        # Один поток OpenMP: меньше пикового расхода памяти и стабильнее
+        # OCR на небольших серверах/в контейнерах.
+        os.environ.setdefault("OMP_THREAD_LIMIT", "1")
         return pytesseract
 
     def recognize(self, frame: Any) -> list[OCRBlock]:

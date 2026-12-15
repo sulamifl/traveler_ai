@@ -4,6 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0d12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Translator AR" />
+  <link rel="manifest" href="/static/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/static/icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
   <title>Translator AR — AR-режим</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
@@ -305,6 +310,10 @@
     $("auto").addEventListener("click", toggleAuto);
     window.addEventListener("resize", resizeOverlay);
     video.addEventListener("loadedmetadata", resizeOverlay);
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+    }
   </script>
 </body>
 </html>

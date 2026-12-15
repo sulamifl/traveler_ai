@@ -123,10 +123,15 @@
   <script>
     const $ = (id) => document.getElementById(id);
     let ws = null;
-    let mediaRecorder = null;
-    let mediaChunks = [];
-    let micStream = null;
+    let recording = false;
     let micBusy = false;
+    let micStream = null;
+    let audioCtx = null;
+    let sourceNode = null;
+    let processor = null;
+    let silentGain = null;
+    let recBuffers = [];
+    let recSampleRate = 44100;
 
     function toast(text, kind) {
       const stack = $("toasts");
@@ -161,38 +166,77 @@
       btn.disabled = !!busy;
     }
 
-    async function startRecording() {
-      if (micBusy) return;
-      if (!navigator.mediaDevices || !window.MediaRecorder) {
-        toast("Браузер не поддерживает запись с микрофона", "error");
-        return;
+    function writeString(view, offset, value) {
+      for (let i = 0; i < value.length; i++) {
+        view.setUint8(offset + i, value.charCodeAt(i));
       }
-      micBusy = true;
-      try {
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      } catch (err) {
-        micBusy = false;
-        toast("Нет доступа к микрофону: " + err.message, "error");
-        return;
-      }
-      mediaChunks = [];
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : (MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "");
-      mediaRecorder = mime ? new MediaRecorder(micStream, { mimeType: mime })
-                           : new MediaRecorder(micStream);
-      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) mediaChunks.push(e.data); };
-      mediaRecorder.onstop = () => { micBusy = false; sendAudio(); };
-      mediaRecorder.start();
-
-      $("mic").classList.add("recording");
-      $("rec-status").style.display = "block";
-      setActivity("Слушаю…", "busy");
     }
 
-    function stopRecording() {
-      if (mediaRecorder && mediaRecorder.state !== "inactive") {
-        mediaRecorder.stop();
+    function encodeWav(chunks, sampleRate) {
+      const length = chunks.reduce((n, c) => n + c.length, 0);
+      const input = new Float32Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        input.set(chunk, offset);
+        offset += chunk.length;
+      }
+
+      const targetRate = 16000;
+      let samples = input;
+      if (sampleRate !== targetRate && length > 0) {
+        const newLen = Math.max(1, Math.round(length * targetRate / sampleRate));
+        samples = new Float32Array(newLen);
+        for (let i = 0; i < newLen; i++) {
+          const pos = i * sampleRate / targetRate;
+          const i0 = Math.min(length - 1, Math.floor(pos));
+          const i1 = Math.min(length - 1, i0 + 1);
+          const frac = pos - i0;
+          samples[i] = input[i0] * (1 - frac) + input[i1] * frac;
+        }
+      }
+
+      const buffer = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(buffer);
+      writeString(view, 0, "RIFF");
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeString(view, 8, "WAVE");
+      writeString(view, 12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeString(view, 36, "data");
+      view.setUint32(40, samples.length * 2, true);
+      let out = 44;
+      for (let i = 0; i < samples.length; i++) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(out, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        out += 2;
+      }
+      return new Blob([view], { type: "audio/wav" });
+    }
+
+    function cleanupAudio() {
+      recording = false;
+      if (processor) {
+        try { processor.disconnect(); } catch (_) {}
+        processor.onaudioprocess = null;
+        processor = null;
+      }
+      if (sourceNode) {
+        try { sourceNode.disconnect(); } catch (_) {}
+        sourceNode = null;
+      }
+      if (silentGain) {
+        try { silentGain.disconnect(); } catch (_) {}
+        silentGain = null;
+      }
+      if (audioCtx) {
+        try { audioCtx.close(); } catch (_) {}
+        audioCtx = null;
       }
       if (micStream) {
         micStream.getTracks().forEach((t) => t.stop());
@@ -200,16 +244,69 @@
       }
       $("mic").classList.remove("recording");
       $("rec-status").style.display = "none";
-      if (!mediaChunks.length) { micBusy = false; setActivity(null); }
     }
 
-    async function sendAudio() {
-      if (mediaChunks.length === 0) { micBusy = false; return; }
-      const blob = new Blob(mediaChunks, { type: mediaChunks[0].type || "audio/webm" });
-      mediaChunks = [];
+    async function startRecording() {
+      if (recording || micBusy) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        toast("Браузер не поддерживает запись с микрофона", "error");
+        return;
+      }
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        });
+      } catch (err) {
+        toast("Нет доступа к микрофону: " + err.message, "error");
+        return;
+      }
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        micStream.getTracks().forEach((t) => t.stop());
+        micStream = null;
+        toast("Браузер не поддерживает Web Audio для записи", "error");
+        return;
+      }
+      audioCtx = new AudioCtx();
+      try { await audioCtx.resume(); } catch (_) {}
+      recSampleRate = audioCtx.sampleRate;
+      recBuffers = [];
+      sourceNode = audioCtx.createMediaStreamSource(micStream);
+      processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      processor.onaudioprocess = (e) => {
+        if (!recording) return;
+        recBuffers.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      };
+      silentGain = audioCtx.createGain();
+      silentGain.gain.value = 0;
+      sourceNode.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(audioCtx.destination);
+
+      recording = true;
+      $("mic").classList.add("recording");
+      $("rec-status").style.display = "block";
+      setActivity("Слушаю…", "busy");
+    }
+
+    async function stopRecording() {
+      if (!recording) return;
+      const chunks = recBuffers;
+      recBuffers = [];
+      cleanupAudio();
+      if (!chunks.length) {
+        setActivity(null);
+        return;
+      }
+      await sendAudio(encodeWav(chunks, recSampleRate));
+    }
+
+    async function sendAudio(blob) {
+      micBusy = true;
+      $("mic").disabled = true;
       const form = new FormData();
-      const ext = blob.type.includes("mp4") ? "m4a" : "webm";
-      form.append("file", blob, "speech." + ext);
+      form.append("file", blob, "speech.wav");
       const srcLang = $("src").value;
       if (srcLang) form.append("language", srcLang);
 
@@ -237,11 +334,12 @@
         setTimeout(() => setActivity(null), 2500);
       } finally {
         micBusy = false;
+        $("mic").disabled = false;
       }
     }
 
     function toggleMic() {
-      if (mediaRecorder && mediaRecorder.state === "recording") {
+      if (recording) {
         stopRecording();
       } else {
         startRecording();
@@ -276,12 +374,22 @@
       $("status-text").textContent = on ? "Подключено" : "Не подключено";
     }
 
+    function resetSendButtons() {
+      setBusy($("speak"), false);
+      setBusy($("question"), false);
+    }
+
     function connect() {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
       const session = $("session").value.trim() || "demo";
       const proto = location.protocol === "https:" ? "wss" : "ws";
-      ws = new WebSocket(`${proto}://${location.host}/ws/${encodeURIComponent(session)}`);
-      ws.onopen = () => {
-        ws.send(JSON.stringify({
+      const socket = new WebSocket(`${proto}://${location.host}/ws/${encodeURIComponent(session)}`);
+      ws = socket;
+      socket.onopen = () => {
+        if (ws !== socket) return;
+        socket.send(JSON.stringify({
           type: "join",
           participant_id: $("pid").value.trim() || "user1",
           name: $("name").value.trim() || "User",
@@ -291,38 +399,66 @@
         setConnected(true);
         toast("Подключено к сессии " + session, "success");
       };
-      ws.onmessage = (ev) => {
+      socket.onmessage = (ev) => {
+        if (ws !== socket) return;
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (msg.type === "translation") {
           log(msg.text, `→ ${msg.to} · ${msg.target_lang} · оригинал: ${msg.original}`);
           setActivity("Перевод получен", "done");
+          resetSendButtons();
           setTimeout(() => setActivity(null), 1200);
         } else if (msg.type === "error") {
           log(msg.message, "ошибка", "error");
           setActivity("Ошибка: " + msg.message, "error");
+          resetSendButtons();
           setTimeout(() => setActivity(null), 2500);
         } else if (msg.type === "joined") {
           log(`Вы вошли как ${msg.participant_id}`, "система", "system");
         }
       };
-      ws.onclose = () => {
+      socket.onclose = () => {
+        if (ws !== socket) return;
+        ws = null;
         setConnected(false);
+        resetSendButtons();
+        if (recording) {
+          recBuffers = [];
+          cleanupAudio();
+        }
         log("Соединение закрыто", "система", "system");
-        if (mediaRecorder && mediaRecorder.state === "recording") stopRecording();
         setActivity(null);
       };
-      ws.onerror = () => { log("Ошибка WebSocket", "система", "error"); };
+      socket.onerror = () => {
+        if (ws !== socket) return;
+        log("Ошибка WebSocket", "система", "error");
+      };
     }
 
     function disconnect() {
-      if (mediaRecorder && mediaRecorder.state === "recording") stopRecording();
-      if (ws) { ws.close(); ws = null; }
+      if (recording) {
+        recBuffers = [];
+        cleanupAudio();
+      }
+      if (ws) {
+        const old = ws;
+        ws = null;
+        old.onopen = null;
+        old.onmessage = null;
+        old.onclose = null;
+        old.onerror = null;
+        try { old.close(); } catch (_) {}
+      }
+      setConnected(false);
+      resetSendButtons();
       setActivity(null);
     }
 
     function send(kind) {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        toast("Нет подключения к серверу", "error");
+        return;
+      }
       const text = $("text").value.trim();
       if (!text) return;
       const btn = kind === "question" ? $("question") : $("speak");
@@ -336,9 +472,11 @@
       }));
       $("text").value = "";
       setTimeout(() => {
-        setBusy(btn, false);
-        setActivity("Готово", "done");
-        setTimeout(() => setActivity(null), 1200);
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          setBusy(btn, false);
+          setActivity("Готово", "done");
+          setTimeout(() => setActivity(null), 1200);
+        }
       }, 900);
     }
 
