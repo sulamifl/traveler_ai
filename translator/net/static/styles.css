@@ -260,6 +260,14 @@ button.ghost {
   background: rgba(108, 140, 255, 0.06);
 }
 
+.entry.live {
+  border-color: rgba(108, 140, 255, 0.45);
+  border-style: dashed;
+  background: rgba(108, 140, 255, 0.10);
+}
+
+.entry.live .meta { color: var(--accent); }
+
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }

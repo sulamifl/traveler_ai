@@ -66,11 +66,24 @@ def build_app(cfg: Config | None = None):
 
     _stt_singleton: dict[str, object] = {}
 
+    def _get_vosk() -> VoskTranscriber:
+        if "vosk" not in _stt_singleton:
+            _stt_singleton["vosk"] = VoskTranscriber(
+                models_dir=cfg.vosk_models_dir,
+                model_dir=cfg.vosk_model_dir,
+                auto_download=cfg.vosk_auto_download,
+            )
+        return _stt_singleton["vosk"]  # type: ignore[return-value]
+
+    def _use_groq() -> bool:
+        return cfg.stt_provider == "groq" or (
+            cfg.stt_provider == "auto" and bool(cfg.groq_api_key)
+        )
+
     def stt_factory():
         # По умолчанию — локальный Vosk: бесплатно, без ключа и без сети
         # (после однократной загрузки модели языка).
-        provider = cfg.stt_provider
-        if provider == "groq" or (provider == "auto" and cfg.groq_api_key):
+        if _use_groq():
             if "stt" not in _stt_singleton:
                 _stt_singleton["stt"] = GroqTranscriber(
                     api_key=cfg.groq_api_key,
@@ -79,19 +92,25 @@ def build_app(cfg: Config | None = None):
                     timeout=cfg.groq_timeout,
                 )
             return _stt_singleton["stt"]
-        if "vosk" not in _stt_singleton:
-            _stt_singleton["vosk"] = VoskTranscriber(
-                models_dir=cfg.vosk_models_dir,
-                model_dir=cfg.vosk_model_dir,
-                auto_download=cfg.vosk_auto_download,
+        return _get_vosk()
+
+    def streaming_factory(language: str, sample_rate: int):
+        # Потоковый режим работает на локальном Vosk: он умеет отдавать
+        # промежуточные результаты по мере поступления аудио.
+        if _use_groq():
+            raise RuntimeError(
+                "Потоковое распознавание доступно только с STT_PROVIDER=vosk"
             )
-        return _stt_singleton["vosk"]
+        return _get_vosk().stream(language, sample_rate)
 
     return create_app(
         translator_factory=translator_factory,
         history_factory=history_factory,
         describer_factory=describer_factory,
         stt_factory=stt_factory,
+        streaming_factory=streaming_factory,
+        partial_translate=cfg.stream_partial_translate,
+        partial_translate_interval=cfg.stream_partial_interval,
     )
 
 

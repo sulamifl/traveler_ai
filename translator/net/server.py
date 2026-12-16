@@ -7,15 +7,30 @@
     {"type": "speak", "participant_id": "...", "text": "...", "source_lang": "ru"}
     {"type": "question", "participant_id": "...", "text": "...", "source_lang": "en"}
 
+Потоковая речь (PCM16, 16 кГц, моно, куски по ~0.2 с):
+    {"type": "audio_start", "participant_id": "...", "source_lang": "ru", "sample_rate": 16000}
+    {"type": "audio_chunk", "participant_id": "...", "audio": "<base64 PCM16>"}
+    {"type": "audio_stop", "participant_id": "..."}
+
 Ответы:
-    {"type": "translation", "to": "<participant_id>", "target_lang": "en",
-     "original": "...", "text": "..."}
+    {"type": "translation", "to": "<participant_id>", "from": "<author_id>",
+     "author": "...", "target_lang": "en", "original": "...", "text": "...",
+     "stream": true, "partial": false}
+    {"type": "translation_partial", ...}  — промежуточный перевод по мере речи
+    {"type": "stt_partial", "text": "..."} — промежуточный текст говорящему
+    {"type": "stt_final", "text": "..."}   — завершённая фраза говорящему
+    {"type": "stt_started", "language": "ru", "sample_rate": 16000}
+    {"type": "stt_done"}
     {"type": "error", "message": "..."}
 """
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import logging
+import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -34,6 +49,22 @@ logger = logging.getLogger(__name__)
 TranslatorFactory = Callable[[], Translator]
 HistoryFactory = Callable[[], HistoryStore]
 STTFactory = Callable[[], object]
+StreamingFactory = Callable[[str, int], object]
+
+
+@dataclass
+class _AudioStreamState:
+    """Состояние одного потока речи участника."""
+
+    recognizer: object
+    language: str
+    sample_rate: int
+    partial_text: str = ""
+    last_partial_text: str = ""
+    last_partial_at: float = 0.0
+    generation: int = 0
+    partial_task: Optional[asyncio.Task] = None
+    closed: bool = False
 
 
 class SessionRegistry:
@@ -42,27 +73,44 @@ class SessionRegistry:
     def __init__(self) -> None:
         self.sessions: dict[str, Session] = {}
         self.connections: dict[str, dict[str, WebSocket]] = {}
+        self.loops: dict[str, dict[str, asyncio.AbstractEventLoop]] = {}
 
     def get_or_create(self, session_id: str) -> Session:
         if session_id not in self.sessions:
             self.sessions[session_id] = Session(session_id=session_id)
             self.connections[session_id] = {}
+            self.loops[session_id] = {}
         return self.sessions[session_id]
 
     def register(self, session_id: str, participant_id: str, ws: WebSocket) -> None:
         self.connections.setdefault(session_id, {})[participant_id] = ws
+        self.loops.setdefault(session_id, {})[participant_id] = asyncio.get_running_loop()
 
     def unregister(self, session_id: str, participant_id: str) -> None:
         conns = self.connections.get(session_id)
         if conns:
             conns.pop(participant_id, None)
+        loops = self.loops.get(session_id)
+        if loops:
+            loops.pop(participant_id, None)
 
     async def send_to(self, session_id: str, participant_id: str, payload: dict) -> None:
         ws = self.connections.get(session_id, {}).get(participant_id)
         if ws is None:
             return
         try:
-            await ws.send_json(payload)
+            target_loop = self.loops.get(session_id, {}).get(participant_id)
+            current_loop = asyncio.get_running_loop()
+            if target_loop is not None and target_loop is not current_loop:
+                # Разные event loop'ы бывают в тестовом клиенте (у каждого
+                # WebSocket свой portal). Планируем отправку в нужный loop,
+                # чтобы гарантированно разбудить его.
+                future = asyncio.run_coroutine_threadsafe(
+                    ws.send_json(payload), target_loop
+                )
+                await asyncio.wrap_future(future)
+            else:
+                await ws.send_json(payload)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Не удалось отправить %s: %s", participant_id, exc)
 
@@ -72,6 +120,9 @@ def create_app(
     history_factory: Optional[HistoryFactory] = None,
     describer_factory: Optional[Callable[[], object]] = None,
     stt_factory: Optional[STTFactory] = None,
+    streaming_factory: Optional[StreamingFactory] = None,
+    partial_translate: bool = True,
+    partial_translate_interval: float = 2.0,
 ) -> FastAPI:
     """Создать FastAPI-приложение.
 
@@ -80,6 +131,11 @@ def create_app(
     и вопросы сохраняются с автором и временем.
     `describer_factory` — фабрика `ObjectDescriber` для AR-эндпоинта.
     `stt_factory` — фабрика STT-движка для эндпоинта `/stt`.
+    `streaming_factory` — фабрика потокового распознавателя для WebSocket:
+    принимает язык и частоту дискретизации, возвращает объект с методами
+    `accept`, `finalize`, `close`.
+    `partial_translate` — переводить ли промежуточные результаты по мере речи.
+    `partial_translate_interval` — минимальный интервал между такими переводами.
     """
     app = FastAPI(title="Translator AR — Group mode")
     registry = SessionRegistry()
@@ -87,6 +143,7 @@ def create_app(
     app.state.history_factory = history_factory
     app.state.describer_factory = describer_factory
     app.state.stt_factory = stt_factory
+    app.state.streaming_factory = streaming_factory
 
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
@@ -127,11 +184,227 @@ def create_app(
         except Exception as exc:  # noqa: BLE001
             logger.warning("Не удалось записать историю: %s", exc)
 
+    def _group_routes(
+        routes: list[tuple[str, str]],
+    ) -> dict[str, list[str]]:
+        """Сгруппировать маршруты по языку, чтобы переводить один раз."""
+        grouped: dict[str, list[str]] = {}
+        for target_id, target_lang in routes:
+            grouped.setdefault(target_lang, []).append(target_id)
+        return grouped
+
+
+    async def _translate_for_routes(
+        websocket: WebSocket,
+        session_id: str,
+        author_id: str,
+        author_name: str,
+        text: str,
+        source_lang: str,
+        routes: list[tuple[str, str]],
+        *,
+        partial: bool = False,
+        guard: Optional[Callable[[], bool]] = None,
+    ) -> None:
+        """Перевести текст на языки слушателей и разослать результат."""
+        grouped = _group_routes(routes)
+        if not grouped:
+            return
+
+        translator = _get_translator()
+        languages = list(grouped)
+        results = await asyncio.gather(
+            *(
+                asyncio.to_thread(
+                    translator.translate,
+                    text,
+                    target_lang=lang,
+                    source_lang=source_lang,
+                )
+                for lang in languages
+            ),
+            return_exceptions=True,
+        )
+
+        # Пока шёл перевод, фраза могла смениться (для промежуточных
+        # результатов) — тогда устаревший перевод не отправляем.
+        if guard is not None and not guard():
+            return
+
+        payload_type = "translation_partial" if partial else "translation"
+        for lang, result in zip(languages, results):
+            if isinstance(result, BaseException):
+                logger.warning("Ошибка перевода для %s: %s", lang, result)
+                if not partial:
+                    try:
+                        await websocket.send_json(
+                            {"type": "error", "message": f"Ошибка перевода: {result}"}
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
+                continue
+
+            if not partial:
+                _record_history(
+                    author=author_name,
+                    original_text=text,
+                    translated_text=result.text,
+                    source_lang=source_lang,
+                    target_lang=lang,
+                    session_id=session_id,
+                )
+
+            for target_id in grouped[lang]:
+                await registry.send_to(
+                    session_id,
+                    target_id,
+                    {
+                        "type": payload_type,
+                        "to": target_id,
+                        "from": author_id,
+                        "author": author_name,
+                        "target_lang": lang,
+                        "original": text,
+                        "text": result.text,
+                        "stream": True,
+                        "partial": partial,
+                    },
+                )
+
+    async def _translate_partial(
+        websocket: WebSocket,
+        session_id: str,
+        participant_id: str,
+        author_name: str,
+        text: str,
+        source_lang: str,
+        routes: list[tuple[str, str]],
+        state: _AudioStreamState,
+        generation: int,
+    ) -> None:
+        try:
+            await _translate_for_routes(
+                websocket,
+                session_id,
+                participant_id,
+                author_name,
+                text,
+                source_lang,
+                routes,
+                partial=True,
+                guard=lambda: state.generation == generation and not state.closed,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Ошибка промежуточного перевода: %s", exc)
+        finally:
+            if (
+                state.generation == generation
+                and state.partial_task is asyncio.current_task()
+            ):
+                state.partial_task = None
+
+    async def _handle_stream_event(
+        websocket: WebSocket,
+        session: Session,
+        session_id: str,
+        participant_id: str,
+        state: _AudioStreamState,
+        event: object,
+    ) -> None:
+        """Обработать partial/final событие потокового распознавания."""
+        text = getattr(event, "text", "")
+        kind = getattr(event, "kind", "")
+        if not text or not text.strip():
+            return
+
+        participant = session.participants.get(participant_id)
+        author_name = participant.name if participant else participant_id
+
+        if kind == "partial":
+            state.partial_text = text
+            try:
+                await websocket.send_json(
+                    {"type": "stt_partial", "text": text, "language": state.language}
+                )
+            except Exception:  # noqa: BLE001
+                return
+
+            if not partial_translate or len(text) < 3:
+                return
+            now = time.monotonic()
+            if text == state.last_partial_text:
+                return
+            if now - state.last_partial_at < partial_translate_interval:
+                return
+            if state.partial_task is not None and not state.partial_task.done():
+                return
+
+            state.last_partial_text = text
+            state.last_partial_at = now
+            state.generation += 1
+            generation = state.generation
+            routes = session.route(text, state.language, author_id=participant_id)
+            state.partial_task = asyncio.create_task(
+                _translate_partial(
+                    websocket,
+                    session_id,
+                    participant_id,
+                    author_name,
+                    text,
+                    state.language,
+                    routes,
+                    state,
+                    generation,
+                )
+            )
+            return
+
+        # final: завершённая фраза — переводим и сохраняем в историю.
+        state.generation += 1
+        if state.partial_task is not None and not state.partial_task.done():
+            state.partial_task.cancel()
+        state.partial_task = None
+        state.partial_text = ""
+        state.last_partial_text = ""
+        try:
+            await websocket.send_json(
+                {"type": "stt_final", "text": text, "language": state.language}
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+        routes = session.route(text, state.language, author_id=participant_id)
+        await _translate_for_routes(
+            websocket,
+            session_id,
+            participant_id,
+            author_name,
+            text,
+            state.language,
+            routes,
+        )
+
+    def _close_stream(state: Optional[_AudioStreamState]) -> None:
+        if state is None:
+            return
+        state.closed = True
+        state.generation += 1
+        if state.partial_task is not None and not state.partial_task.done():
+            state.partial_task.cancel()
+        state.partial_task = None
+        try:
+            state.recognizer.close()
+        except Exception:  # noqa: BLE001
+            pass
+
     @app.websocket("/ws/{session_id}")
     async def ws_endpoint(websocket: WebSocket, session_id: str) -> None:
         await websocket.accept()
         session = registry.get_or_create(session_id)
         participant_id: Optional[str] = None
+        stream: Optional[_AudioStreamState] = None
 
         try:
             while True:
@@ -141,6 +414,8 @@ def create_app(
                 try:
                     if mtype == "join":
                         pid = msg["participant_id"]
+                        _close_stream(stream)
+                        stream = None
                         existing_ws = registry.connections.get(session_id, {}).get(pid)
                         if (
                             pid in session.participants
@@ -172,6 +447,8 @@ def create_app(
 
                     elif mtype == "leave":
                         pid = msg["participant_id"]
+                        _close_stream(stream)
+                        stream = None
                         session.remove_participant(pid)
                         registry.unregister(session_id, pid)
                         await websocket.send_json({"type": "left", "participant_id": pid})
@@ -192,38 +469,121 @@ def create_app(
                             routes = session.route_question(
                                 text, source_lang, author_id=pid
                             )
-                        translator = _get_translator()
                         author_name = session.participants[pid].name
-                        for target_id, target_lang in routes:
-                            try:
-                                result = translator.translate(
-                                    text, target_lang=target_lang, source_lang=source_lang
-                                )
-                            except Exception as exc:  # noqa: BLE001
-                                logger.warning("Ошибка перевода для %s: %s", target_id, exc)
-                                await websocket.send_json(
-                                    {"type": "error", "message": f"Ошибка перевода: {exc}"}
-                                )
-                                continue
-                            _record_history(
-                                author=author_name,
-                                original_text=text,
-                                translated_text=result.text,
-                                source_lang=source_lang,
-                                target_lang=target_lang,
-                                session_id=session_id,
+                        await _translate_for_routes(
+                            websocket,
+                            session_id,
+                            pid,
+                            author_name,
+                            text,
+                            source_lang,
+                            routes,
+                        )
+
+                    elif mtype == "audio_start":
+                        pid = msg["participant_id"]
+                        if participant_id is None:
+                            raise SessionError("Сначала войдите в сессию")
+                        if pid != participant_id:
+                            raise SessionError(
+                                "participant_id не совпадает с текущим подключением"
                             )
-                            await registry.send_to(
-                                session_id,
-                                target_id,
+                        if pid not in session.participants:
+                            raise SessionError(f"Участник не найден: {pid}")
+                        if streaming_factory is None:
+                            await websocket.send_json(
                                 {
-                                    "type": "translation",
-                                    "to": target_id,
-                                    "target_lang": target_lang,
-                                    "original": text,
-                                    "text": result.text,
-                                },
+                                    "type": "error",
+                                    "message": "Потоковое распознавание не настроено",
+                                }
                             )
+                            continue
+
+                        sample_rate = int(msg.get("sample_rate") or 16000)
+                        if sample_rate != 16000:
+                            raise ValueError(
+                                "Поддерживается только PCM16 16000 Гц; "
+                                "браузерный клиент приводит звук к 16 кГц"
+                            )
+                        language = (
+                            msg.get("source_lang")
+                            or msg.get("language")
+                            or session.participants[pid].language
+                        ).lower()
+
+                        _close_stream(stream)
+                        stream = None
+                        try:
+                            recognizer = await asyncio.to_thread(
+                                streaming_factory, language, sample_rate
+                            )
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning(
+                                "Не удалось запустить потоковое распознавание: %s", exc
+                            )
+                            await websocket.send_json(
+                                {
+                                    "type": "error",
+                                    "message": f"Не удалось запустить распознавание: {exc}",
+                                }
+                            )
+                            continue
+
+                        stream = _AudioStreamState(
+                            recognizer=recognizer,
+                            language=language,
+                            sample_rate=sample_rate,
+                        )
+                        await websocket.send_json(
+                            {
+                                "type": "stt_started",
+                                "language": language,
+                                "sample_rate": sample_rate,
+                            }
+                        )
+
+                    elif mtype == "audio_chunk":
+                        if stream is None:
+                            raise SessionError(
+                                "Поток не запущен: сначала отправьте audio_start"
+                            )
+                        raw = msg.get("audio")
+                        if not isinstance(raw, str) or not raw:
+                            raise ValueError("Пустой аудиофрагмент")
+                        try:
+                            pcm = base64.b64decode(raw, validate=True)
+                        except Exception as exc:  # noqa: BLE001
+                            raise ValueError(f"Некорректный base64: {exc}") from exc
+
+                        events = await asyncio.to_thread(
+                            stream.recognizer.accept, pcm
+                        )
+                        for event in events:
+                            await _handle_stream_event(
+                                websocket,
+                                session,
+                                session_id,
+                                participant_id or "",
+                                stream,
+                                event,
+                            )
+
+                    elif mtype == "audio_stop":
+                        if stream is not None:
+                            state = stream
+                            event = await asyncio.to_thread(state.recognizer.finalize)
+                            if event is not None:
+                                await _handle_stream_event(
+                                    websocket,
+                                    session,
+                                    session_id,
+                                    participant_id or "",
+                                    state,
+                                    event,
+                                )
+                            _close_stream(state)
+                            stream = None
+                        await websocket.send_json({"type": "stt_done"})
 
                     else:
                         await websocket.send_json(
@@ -250,6 +610,10 @@ def create_app(
                         session.remove_participant(participant_id)
                     except SessionError:
                         pass
+        finally:
+            if stream is not None:
+                _close_stream(stream)
+                stream = None
 
     @app.post("/stt")
     async def stt_endpoint(

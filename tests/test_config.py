@@ -32,6 +32,8 @@ def test_defaults(monkeypatch):
         "AUDIO_SAMPLE_RATE",
         "AUDIO_CHANNELS",
         "AUDIO_DTYPE",
+        "STREAM_PARTIAL_TRANSLATE",
+        "STREAM_PARTIAL_INTERVAL",
         "HISTORY_DB_PATH",
         "LOG_LEVEL",
     ):
@@ -46,6 +48,8 @@ def test_defaults(monkeypatch):
     assert cfg.groq_api_key is None
     assert cfg.audio_sample_rate == 16_000
     assert cfg.audio_channels == 1
+    assert cfg.stream_partial_translate is True
+    assert cfg.stream_partial_interval == 2.0
     assert cfg.history_db_path == "history.db"
     assert cfg.log_level == "INFO"
 
@@ -61,6 +65,8 @@ def test_env_overrides(monkeypatch):
     monkeypatch.setenv("DEEPSEEK_TIMEOUT", "5.5")
     monkeypatch.setenv("TESSERACT_CMD", "C:/tess/tesseract.exe")
     monkeypatch.setenv("TESSDATA_PREFIX", "C:/tess/tessdata")
+    monkeypatch.setenv("STREAM_PARTIAL_TRANSLATE", "false")
+    monkeypatch.setenv("STREAM_PARTIAL_INTERVAL", "0.5")
     monkeypatch.setenv("LOG_LEVEL", "debug")
 
     cfg = Config.from_env()
@@ -74,6 +80,8 @@ def test_env_overrides(monkeypatch):
     assert cfg.deepseek_timeout == 5.5
     assert cfg.tesseract_cmd == "C:/tess/tesseract.exe"
     assert cfg.tesseract_tessdata_dir == "C:/tess/tessdata"
+    assert cfg.stream_partial_translate is False
+    assert cfg.stream_partial_interval == 0.5
     assert cfg.log_level == "DEBUG"
 
 

@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import shutil
+import threading
 import time
 import wave
 import zipfile
@@ -33,6 +34,7 @@ import httpx
 import numpy as np
 
 from .base import TranscriptionResult, TranscriptionSegment
+from .streaming import VoskStreamingRecognizer
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +125,7 @@ class VoskTranscriber:
         self._model_factory = model_factory
         self._recognizer_factory = recognizer_factory
         self._models: dict[str, Any] = {}
+        self._model_lock = threading.Lock()
 
     def _get_client(self) -> Any:
         if self._client is None:
@@ -264,18 +267,31 @@ class VoskTranscriber:
     def _get_model(self, lang: str) -> Any:
         if lang in self._models:
             return self._models[lang]
-        if self._model_factory is not None:
-            model = self._model_factory(str(self._resolve_model_dir(lang)))
-        else:
-            try:
-                from vosk import Model
-            except ImportError as exc:  # pragma: no cover
-                raise VoskSTTError(
-                    "vosk не установлен. Установите: pip install vosk"
-                ) from exc
-            model = Model(str(self._resolve_model_dir(lang)))
-        self._models[lang] = model
-        return model
+        with self._model_lock:
+            if lang in self._models:
+                return self._models[lang]
+            if self._model_factory is not None:
+                model = self._model_factory(str(self._resolve_model_dir(lang)))
+            else:
+                try:
+                    from vosk import Model
+                except ImportError as exc:  # pragma: no cover
+                    raise VoskSTTError(
+                        "vosk не установлен. Установите: pip install vosk"
+                    ) from exc
+                model = Model(str(self._resolve_model_dir(lang)))
+            self._models[lang] = model
+            return model
+
+    def stream(
+        self,
+        language: Optional[str] = None,
+        sample_rate: int = 16000,
+    ) -> VoskStreamingRecognizer:
+        """Создать потоковый распознаватель для языка (модель кэшируется)."""
+        lang = (language or self.language or DEFAULT_LANGUAGE).lower()
+        model = self._get_model(lang)
+        return VoskStreamingRecognizer(model=model, sample_rate=sample_rate)
 
     def _make_recognizer(self, model: Any, sample_rate: int) -> Any:
         if self._recognizer_factory is not None:

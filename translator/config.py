@@ -94,6 +94,10 @@ class Config:
     audio_channels: int = 1
     audio_dtype: str = "int16"
 
+    # Потоковый перевод: промежуточный перевод по мере речи
+    stream_partial_translate: bool = True
+    stream_partial_interval: float = 2.0
+
     # История
     history_db_path: str = "history.db"
 
@@ -135,6 +139,12 @@ class Config:
             audio_sample_rate=_env_int("AUDIO_SAMPLE_RATE", cls.audio_sample_rate),
             audio_channels=_env_int("AUDIO_CHANNELS", cls.audio_channels),
             audio_dtype=_env_str("AUDIO_DTYPE", cls.audio_dtype) or cls.audio_dtype,
+            stream_partial_translate=_env_bool(
+                "STREAM_PARTIAL_TRANSLATE", cls.stream_partial_translate
+            ),
+            stream_partial_interval=_env_float(
+                "STREAM_PARTIAL_INTERVAL", cls.stream_partial_interval
+            ),
             history_db_path=_env_str("HISTORY_DB_PATH", cls.history_db_path)
             or cls.history_db_path,
             log_level=(_env_str("LOG_LEVEL", cls.log_level) or cls.log_level).upper(),

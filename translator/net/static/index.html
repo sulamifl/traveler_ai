@@ -97,7 +97,7 @@
         <button id="question" class="ghost" disabled>Вопрос</button>
       </div>
       <div id="rec-status" style="margin-top: 10px; display: none;">
-        <span class="recording-badge"><span class="dot"></span>Идёт запись…</span>
+        <span class="recording-badge"><span class="dot"></span><span id="rec-label">Идёт запись…</span></span>
       </div>
     </section>
 
@@ -132,6 +132,11 @@
     let silentGain = null;
     let recBuffers = [];
     let recSampleRate = 44100;
+    let streaming = false;
+    let streamBuffer = [];
+    let streamBufferSamples = 0;
+    let streamCommitted = "";
+    const liveCaptions = new Map();
 
     function toast(text, kind) {
       const stack = $("toasts");
@@ -172,6 +177,40 @@
       }
     }
 
+    function downsampleTo16k(input, sampleRate) {
+      const targetRate = 16000;
+      if (sampleRate === targetRate || input.length === 0) return input;
+      const newLen = Math.max(1, Math.round(input.length * targetRate / sampleRate));
+      const out = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        const pos = i * sampleRate / targetRate;
+        const i0 = Math.min(input.length - 1, Math.floor(pos));
+        const i1 = Math.min(input.length - 1, i0 + 1);
+        const frac = pos - i0;
+        out[i] = input[i0] * (1 - frac) + input[i1] * frac;
+      }
+      return out;
+    }
+
+    function bytesToBase64(bytes) {
+      let binary = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    }
+
+    function floatToPcm16Base64(samples) {
+      const buffer = new ArrayBuffer(samples.length * 2);
+      const view = new DataView(buffer);
+      for (let i = 0; i < samples.length; i++) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      return bytesToBase64(new Uint8Array(buffer));
+    }
+
     function encodeWav(chunks, sampleRate) {
       const length = chunks.reduce((n, c) => n + c.length, 0);
       const input = new Float32Array(length);
@@ -182,18 +221,7 @@
       }
 
       const targetRate = 16000;
-      let samples = input;
-      if (sampleRate !== targetRate && length > 0) {
-        const newLen = Math.max(1, Math.round(length * targetRate / sampleRate));
-        samples = new Float32Array(newLen);
-        for (let i = 0; i < newLen; i++) {
-          const pos = i * sampleRate / targetRate;
-          const i0 = Math.min(length - 1, Math.floor(pos));
-          const i1 = Math.min(length - 1, i0 + 1);
-          const frac = pos - i0;
-          samples[i] = input[i0] * (1 - frac) + input[i1] * frac;
-        }
-      }
+      const samples = downsampleTo16k(input, sampleRate);
 
       const buffer = new ArrayBuffer(44 + samples.length * 2);
       const view = new DataView(buffer);
@@ -221,6 +249,9 @@
 
     function cleanupAudio() {
       recording = false;
+      streaming = false;
+      streamBuffer = [];
+      streamBufferSamples = 0;
       if (processor) {
         try { processor.disconnect(); } catch (_) {}
         processor.onaudioprocess = null;
@@ -244,6 +275,26 @@
       }
       $("mic").classList.remove("recording");
       $("rec-status").style.display = "none";
+    }
+
+    function flushStreamChunk() {
+      if (!streamBufferSamples) return;
+      const total = streamBuffer.reduce((n, c) => n + c.length, 0);
+      const input = new Float32Array(total);
+      let offset = 0;
+      for (const chunk of streamBuffer) {
+        input.set(chunk, offset);
+        offset += chunk.length;
+      }
+      streamBuffer = [];
+      streamBufferSamples = 0;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      const samples = downsampleTo16k(input, recSampleRate);
+      ws.send(JSON.stringify({
+        type: "audio_chunk",
+        participant_id: $("pid").value.trim() || "user1",
+        audio: floatToPcm16Base64(samples),
+      }));
     }
 
     async function startRecording() {
@@ -272,11 +323,21 @@
       try { await audioCtx.resume(); } catch (_) {}
       recSampleRate = audioCtx.sampleRate;
       recBuffers = [];
+      streamBuffer = [];
+      streamBufferSamples = 0;
       sourceNode = audioCtx.createMediaStreamSource(micStream);
       processor = audioCtx.createScriptProcessor(4096, 1, 1);
       processor.onaudioprocess = (e) => {
         if (!recording) return;
-        recBuffers.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        const chunk = new Float32Array(e.inputBuffer.getChannelData(0));
+        recBuffers.push(chunk);
+        if (streaming) {
+          streamBuffer.push(chunk);
+          streamBufferSamples += chunk.length;
+          if (streamBufferSamples >= recSampleRate * 0.2) {
+            flushStreamChunk();
+          }
+        }
       };
       silentGain = audioCtx.createGain();
       silentGain.gain.value = 0;
@@ -287,14 +348,43 @@
       recording = true;
       $("mic").classList.add("recording");
       $("rec-status").style.display = "block";
-      setActivity("Слушаю…", "busy");
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        streaming = true;
+        streamCommitted = $("text").value.trim();
+        $("rec-label").textContent = "Слушаю…";
+        ws.send(JSON.stringify({
+          type: "audio_start",
+          participant_id: $("pid").value.trim() || "user1",
+          source_lang: $("src").value,
+          sample_rate: 16000,
+        }));
+        setActivity("Слушаю…", "busy");
+      } else {
+        streaming = false;
+        $("rec-label").textContent = "Идёт запись…";
+        setActivity("Запись…", "busy");
+      }
     }
 
     async function stopRecording() {
       if (!recording) return;
+      const wasStreaming = streaming;
       const chunks = recBuffers;
       recBuffers = [];
+      if (wasStreaming) {
+        flushStreamChunk();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: "audio_stop",
+            participant_id: $("pid").value.trim() || "user1",
+          }));
+        }
+      }
       cleanupAudio();
+      if (wasStreaming) {
+        setActivity("Завершаю распознавание…", "busy");
+        return;
+      }
       if (!chunks.length) {
         setActivity(null);
         return;
@@ -365,6 +455,42 @@
       logEl.prepend(div);
     }
 
+    function showLiveCaption(msg) {
+      const key = msg.from || "anon";
+      let el = liveCaptions.get(key);
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "entry live";
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        const text = document.createElement("div");
+        text.className = "text";
+        el.appendChild(meta);
+        el.appendChild(text);
+        $("log").prepend(el);
+        liveCaptions.set(key, el);
+      }
+      const empty = $("log").querySelector(".empty");
+      if (empty) empty.remove();
+      el.querySelector(".meta").textContent =
+        `… ${msg.author || key} → ${msg.target_lang} · ${msg.original}`;
+      el.querySelector(".text").textContent = msg.text;
+    }
+
+    function clearLiveCaption(from) {
+      const key = from || "anon";
+      const el = liveCaptions.get(key);
+      if (el) {
+        el.remove();
+        liveCaptions.delete(key);
+      }
+    }
+
+    function clearAllLiveCaptions() {
+      for (const el of liveCaptions.values()) el.remove();
+      liveCaptions.clear();
+    }
+
     function setConnected(on) {
       $("connect").disabled = on;
       $("disconnect").disabled = !on;
@@ -404,14 +530,39 @@
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (msg.type === "translation") {
-          log(msg.text, `→ ${msg.to} · ${msg.target_lang} · оригинал: ${msg.original}`);
+          if (msg.from) clearLiveCaption(msg.from);
+          const author = msg.author ? msg.author + " · " : "";
+          log(msg.text, `${author}→ ${msg.to} · ${msg.target_lang} · оригинал: ${msg.original}`);
           setActivity("Перевод получен", "done");
           resetSendButtons();
+          setTimeout(() => setActivity(null), 1200);
+        } else if (msg.type === "translation_partial") {
+          showLiveCaption(msg);
+          setActivity("Перевод по мере речи…", "busy");
+        } else if (msg.type === "stt_partial") {
+          $("text").value = (streamCommitted + " " + msg.text).trim();
+          if (recording) setActivity("Слушаю…", "busy");
+        } else if (msg.type === "stt_final") {
+          streamCommitted = (streamCommitted + " " + msg.text).trim();
+          $("text").value = streamCommitted;
+          if (recording) {
+            setActivity("Слушаю…", "busy");
+          } else {
+            setActivity("Готово", "done");
+            setTimeout(() => setActivity(null), 1200);
+          }
+        } else if (msg.type === "stt_done") {
+          setActivity("Готово", "done");
           setTimeout(() => setActivity(null), 1200);
         } else if (msg.type === "error") {
           log(msg.message, "ошибка", "error");
           setActivity("Ошибка: " + msg.message, "error");
           resetSendButtons();
+          if (recording && streaming &&
+              (msg.message.includes("распознаван") || msg.message.includes("Поток"))) {
+            recBuffers = [];
+            cleanupAudio();
+          }
           setTimeout(() => setActivity(null), 2500);
         } else if (msg.type === "joined") {
           log(`Вы вошли как ${msg.participant_id}`, "система", "system");
@@ -426,6 +577,7 @@
           recBuffers = [];
           cleanupAudio();
         }
+        clearAllLiveCaptions();
         log("Соединение закрыто", "система", "system");
         setActivity(null);
       };
@@ -437,6 +589,14 @@
 
     function disconnect() {
       if (recording) {
+        if (streaming && ws && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(JSON.stringify({
+              type: "audio_stop",
+              participant_id: $("pid").value.trim() || "user1",
+            }));
+          } catch (_) {}
+        }
         recBuffers = [];
         cleanupAudio();
       }
@@ -449,6 +609,7 @@
         old.onerror = null;
         try { old.close(); } catch (_) {}
       }
+      clearAllLiveCaptions();
       setConnected(false);
       resetSendButtons();
       setActivity(null);
