@@ -1,5 +1,5 @@
 // Простой service worker: кэширует статику для офлайн-запуска оболочки.
-const CACHE = "translator-ar-v3";
+const CACHE = "translator-ar-v4";
 const ASSETS = [
   "/",
   "/ar",

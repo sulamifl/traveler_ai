@@ -169,6 +169,22 @@ input:focus, select:focus, textarea:focus {
   background: rgba(108, 140, 255, 0.08);
 }
 
+/* Нативные списки языков: тёмный фон и светлый текст, чтобы все
+   пункты были читаемы (в Windows/Chrome попап по умолчанию белый). */
+select {
+  color-scheme: dark;
+}
+
+select option {
+  background-color: #141824;
+  color: var(--text);
+}
+
+select option:checked {
+  background-color: #2c5cc5;
+  color: #fff;
+}
+
 button {
   font: inherit;
   font-weight: 600;
