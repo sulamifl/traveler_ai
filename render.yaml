@@ -12,3 +12,7 @@ services:
         value: vosk
       - key: LOG_LEVEL
         value: INFO
+      - key: PORT
+        value: "8000"
+      - key: VOSK_AUTO_DOWNLOAD
+        value: "1"
