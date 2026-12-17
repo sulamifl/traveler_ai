@@ -63,7 +63,7 @@ class GoogleFreeTranslator:
 
     def _get_client(self) -> Any:
         if self._client is None:
-            self._client = httpx.Client(timeout=self.timeout)
+            self._client = httpx.Client(timeout=self.timeout, follow_redirects=True)
         return self._client
 
     def _translate_chunk(
