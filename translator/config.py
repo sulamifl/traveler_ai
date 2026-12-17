@@ -69,7 +69,7 @@ class Config:
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_timeout: float = 60.0
 
-    # Перевод: по умолчанию бесплатный MyMemory (без ключа)
+    # Перевод: по умолчанию бесплатная цепочка MyMemory → Google → Microsoft
     translate_provider: str = "mymemory"
     mymemory_base_url: str = "https://api.mymemory.translated.net/get"
     mymemory_timeout: float = 20.0

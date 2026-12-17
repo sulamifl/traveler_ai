@@ -28,6 +28,13 @@ MAX_CHUNK_BYTES = 450
 
 _LANG_MAP = {
     "zh": "zh-CN",
+    "chi_sim": "zh-CN",
+    "eng": "en",
+    "rus": "ru",
+    "deu": "de",
+    "fra": "fr",
+    "spa": "es",
+    "jpn": "ja",
 }
 
 
@@ -83,6 +90,10 @@ class MyMemoryTranslator:
     Реализует протокол `Translator`. Ключ не нужен.
     """
 
+    name = "mymemory"
+    # MyMemory не поддерживает автоопределение исходного языка.
+    supports_autodetect = False
+
     def __init__(
         self,
         base_url: str = DEFAULT_BASE_URL,
@@ -119,6 +130,13 @@ class MyMemoryTranslator:
             raise MyMemoryError(f"Сетевая ошибка при переводе: {exc}") from exc
 
         if response.status_code >= 400:
+            if (
+                response.status_code == 429
+                or "MYMEMORY WARNING" in response.text.upper()
+            ):
+                raise MyMemoryError(
+                    "Суточный лимит бесплатного перевода MyMemory исчерпан"
+                )
             raise MyMemoryError(
                 f"MyMemory вернул {response.status_code}: {response.text[:200]}"
             )
@@ -143,7 +161,16 @@ class MyMemoryTranslator:
             raise MyMemoryError(f"Пустой ответ MyMemory: {response.text[:200]}")
         if "MYMEMORY WARNING" in translated.upper():
             raise MyMemoryError("Суточный лимит бесплатного перевода MyMemory исчерпан")
-        return html.unescape(translated)
+        translated = html.unescape(translated)
+        # Иногда MyMemory возвращает испорченный текст из «????».
+        question_marks = translated.count("?")
+        if (
+            question_marks >= 3
+            and question_marks - chunk.count("?") >= 3
+            and question_marks / max(1, len(translated)) >= 0.4
+        ):
+            raise MyMemoryError("MyMemory вернул повреждённый перевод")
+        return translated
 
     def translate(
         self,

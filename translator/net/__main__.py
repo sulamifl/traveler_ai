@@ -1,14 +1,15 @@
 """Точка входа сервера: `python -m translator.net`.
 
-Собирает приложение из `Config`: бесплатный переводчик MyMemory (или
-DeepSeek при явном выборе), локальный Vosk (или Groq), OCR, ObjectDescriber,
-HistoryStore. Запускает uvicorn.
+Собирает приложение из `Config`: бесплатный переводчик (MyMemory с
+резервными Google и Microsoft, либо DeepSeek при явном выборе), локальный
+Vosk (или Groq), OCR, ObjectDescriber, HistoryStore. Запускает uvicorn.
 """
 
 from __future__ import annotations
 
 import logging
 import sys
+import threading
 
 from ..ar.describe import ObjectDescriber
 from ..ar.ocr import OCR
@@ -18,6 +19,9 @@ from ..logging_setup import setup_logging
 from ..stt.groq_stt import GroqTranscriber
 from ..stt.vosk_stt import VoskTranscriber
 from ..translate.deepseek import DeepSeekTranslator
+from ..translate.fallback import FallbackTranslator
+from ..translate.google_free import GoogleFreeTranslator
+from ..translate.microsoft import MicrosoftFreeTranslator
 from ..translate.mymemory import MyMemoryTranslator
 from .server import create_app
 
@@ -28,8 +32,10 @@ def build_app(cfg: Config | None = None):
     """Собрать FastAPI-приложение из конфига."""
     cfg = cfg or Config.from_env()
 
-    def translator_factory():
-        # По умолчанию — бесплатный MyMemory (без ключа).
+    _translator_singleton: dict[str, object] = {}
+    _translator_lock = threading.Lock()
+
+    def _build_translator():
         # DeepSeek используется только если провайдер выбран явно или задан
         # режим auto и есть ключ.
         provider = cfg.translate_provider
@@ -40,11 +46,32 @@ def build_app(cfg: Config | None = None):
                 model=cfg.deepseek_model,
                 timeout=cfg.deepseek_timeout,
             )
-        return MyMemoryTranslator(
+
+        # По умолчанию — бесплатная цепочка без ключей. Если у MyMemory
+        # закончилась квота или сервис недоступен, перевод автоматически
+        # уходит следующему провайдеру.
+        mymemory = MyMemoryTranslator(
             base_url=cfg.mymemory_base_url,
             timeout=cfg.mymemory_timeout,
             email=cfg.mymemory_email,
         )
+        google = GoogleFreeTranslator()
+        microsoft = MicrosoftFreeTranslator()
+        if provider in ("google", "google_free", "googlefree"):
+            providers = [google, microsoft, mymemory]
+        elif provider in ("microsoft", "bing", "edge"):
+            providers = [microsoft, google, mymemory]
+        else:
+            providers = [mymemory, google, microsoft]
+        return FallbackTranslator(providers)
+
+    def translator_factory():
+        # Один экземпляр на приложение: переиспользует HTTP-соединения и кэш.
+        if "translator" not in _translator_singleton:
+            with _translator_lock:
+                if "translator" not in _translator_singleton:
+                    _translator_singleton["translator"] = _build_translator()
+        return _translator_singleton["translator"]
 
     def history_factory() -> HistoryStore:
         return HistoryStore(cfg.history_db_path)
