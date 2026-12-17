@@ -137,3 +137,45 @@ class FallbackTranslator:
         )
         error.errors = errors  # type: ignore[attr-defined]
         raise error
+
+    def diagnostics(
+        self,
+        text: str = "Привет, как дела?",
+        target_lang: str = "en",
+        source_lang: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        """Проверить каждый провайдер цепочки по отдельности (для отладки)."""
+        auto_source = not source_lang or str(source_lang).strip().lower() in (
+            "auto",
+            "autodetect",
+        )
+        results: list[dict[str, Any]] = []
+        for translator in self._translators:
+            provider = getattr(translator, "name", translator.__class__.__name__)
+            entry: dict[str, Any] = {"provider": provider}
+            if auto_source and getattr(translator, "supports_autodetect", True) is False:
+                entry.update(
+                    ok=False,
+                    skipped=True,
+                    error="не поддерживает автоопределение языка",
+                )
+                results.append(entry)
+                continue
+            try:
+                result = translator.translate(
+                    text,
+                    target_lang=target_lang,
+                    source_lang=source_lang,
+                )
+                translated = (getattr(result, "text", "") or "").strip()
+                entry.update(
+                    ok=bool(translated),
+                    text=translated,
+                    source_lang=getattr(result, "source_lang", None),
+                )
+                if not translated:
+                    entry["error"] = "пустой ответ"
+            except Exception as exc:  # noqa: BLE001
+                entry.update(ok=False, error=str(exc))
+            results.append(entry)
+        return results

@@ -20,7 +20,7 @@ from ..stt.groq_stt import GroqTranscriber
 from ..stt.vosk_stt import VoskTranscriber
 from ..translate.deepseek import DeepSeekTranslator
 from ..translate.fallback import FallbackTranslator
-from ..translate.google_free import GoogleFreeTranslator
+from ..translate.google_free import GoogleFreeTranslator, GoogleHtmlTranslator
 from ..translate.microsoft import MicrosoftFreeTranslator
 from ..translate.mymemory import MyMemoryTranslator
 from .server import create_app
@@ -56,13 +56,14 @@ def build_app(cfg: Config | None = None):
             email=cfg.mymemory_email,
         )
         google = GoogleFreeTranslator()
+        google_html = GoogleHtmlTranslator()
         microsoft = MicrosoftFreeTranslator()
         if provider in ("google", "google_free", "googlefree"):
-            providers = [google, microsoft, mymemory]
+            providers = [google, google_html, microsoft, mymemory]
         elif provider in ("microsoft", "bing", "edge"):
-            providers = [microsoft, google, mymemory]
+            providers = [microsoft, google, google_html, mymemory]
         else:
-            providers = [mymemory, google, microsoft]
+            providers = [mymemory, microsoft, google_html, google]
         return FallbackTranslator(providers)
 
     def translator_factory():

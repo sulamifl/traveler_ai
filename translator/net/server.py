@@ -743,6 +743,22 @@ def create_app(
             ],
         }
 
+    @app.get("/api/translate/diagnostics")
+    def translate_diagnostics() -> dict:
+        """Проверить доступность каждого сервиса перевода (для отладки)."""
+        if translator_factory is None:
+            raise HTTPException(status_code=503, detail="Переводчик не настроен")
+        translator = _get_translator()
+        diagnostics = getattr(translator, "diagnostics", None)
+        if diagnostics is None:
+            return {"results": []}
+        try:
+            results = diagnostics()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Ошибка диагностики перевода: %s", exc)
+            raise HTTPException(status_code=500, detail=str(exc))
+        return {"results": results}
+
     @app.post("/api/translate")
     async def translate_text(req: TranslateRequest) -> dict:
         """Быстрый текстовый перевод без подключения к комнате."""

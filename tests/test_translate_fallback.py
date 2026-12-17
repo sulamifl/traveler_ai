@@ -9,7 +9,11 @@ import pytest
 
 from translator.translate.base import TranslationResult
 from translator.translate.fallback import FallbackTranslator, TranslationUnavailableError
-from translator.translate.google_free import GoogleFreeError, GoogleFreeTranslator
+from translator.translate.google_free import (
+    GoogleFreeError,
+    GoogleFreeTranslator,
+    GoogleHtmlTranslator,
+)
 from translator.translate.microsoft import MicrosoftFreeError, MicrosoftFreeTranslator
 from translator.translate.mymemory import MyMemoryError, MyMemoryTranslator
 
@@ -38,16 +42,22 @@ class _FakeClient:
         self.get_calls: list[dict] = []
         self.post_calls: list[dict] = []
 
-    def get(self, url, params=None):
-        self.get_calls.append({"url": url, "params": params})
+    def get(self, url, params=None, headers=None):
+        self.get_calls.append({"url": url, "params": params, "headers": headers})
         response = self.responses.pop(0)
         if isinstance(response, Exception):
             raise response
         return response
 
-    def post(self, url, params=None, headers=None, json=None):
+    def post(self, url, params=None, headers=None, json=None, content=None):
         self.post_calls.append(
-            {"url": url, "params": params, "headers": headers, "json": json}
+            {
+                "url": url,
+                "params": params,
+                "headers": headers,
+                "json": json,
+                "content": content,
+            }
         )
         response = self.post_responses.pop(0)
         if isinstance(response, Exception):
@@ -60,8 +70,8 @@ class _RepeatingClient:
         self.response = response
         self.calls: list[dict] = []
 
-    def get(self, url, params=None):
-        self.calls.append({"url": url, "params": params})
+    def get(self, url, params=None, headers=None):
+        self.calls.append({"url": url, "params": params, "headers": headers})
         return self.response
 
 
@@ -77,6 +87,13 @@ def _ms_ok(translated: str, detected: str | None = None):
     if detected is not None:
         item["detectedLanguage"] = {"language": detected, "score": 1.0}
     return _FakeResp(200, [item])
+
+
+def _google_html_ok(translated: str, detected: str | None = None):
+    payload: list = [[translated]]
+    if detected is not None:
+        payload.append([detected])
+    return _FakeResp(200, payload)
 
 
 # ---------- Google ----------
@@ -139,12 +156,77 @@ def test_google_errors_raise(response):
         tr.translate("Привет", target_lang="en", source_lang="ru")
 
 
+def test_google_sends_browser_headers():
+    client = _FakeClient([_google_ok("Hello", "ru")])
+    tr = GoogleFreeTranslator(client=client)
+
+    tr.translate("Привет", target_lang="en")
+
+    headers = client.get_calls[0]["headers"]
+    assert "Mozilla/5.0" in headers["User-Agent"]
+
+
+# ---------- Google (web translate-pa) ----------
+
+
+def test_google_html_translates_and_detects_language():
+    client = _FakeClient([], [_google_html_ok("Hello, how are you?", "ru")])
+    tr = GoogleHtmlTranslator(client=client)
+
+    res = tr.translate("Привет, как дела?", target_lang="en")
+
+    assert res.text == "Hello, how are you?"
+    assert res.source_lang == "ru"
+    assert res.target_lang == "en"
+    call = client.post_calls[0]
+    assert call["url"] == "https://translate-pa.googleapis.com/v1/translateHtml"
+    assert call["headers"]["Content-Type"] == "application/json+protobuf"
+    assert call["headers"]["X-Goog-API-Key"]
+    assert json.loads(call["content"].decode("utf-8")) == [
+        [["Привет, как дела?"], "auto", "en"],
+        "wt_lib",
+    ]
+
+
+def test_google_html_maps_language_codes():
+    client = _FakeClient(
+        [],
+        [
+            _google_html_ok("你好", "ru"),
+            _google_html_ok("Привет", "en"),
+        ],
+    )
+    tr = GoogleHtmlTranslator(client=client)
+
+    tr.translate("Привет", target_lang="zh", source_lang="rus")
+    payload = json.loads(client.post_calls[0]["content"].decode("utf-8"))
+    assert payload[0][1] == "ru"
+    assert payload[0][2] == "zh-CN"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        _FakeResp(500, text="server error"),
+        _FakeResp(200, None, text="not json"),
+        _FakeResp(200, {"unexpected": True}),
+        _FakeResp(200, []),
+        _FakeResp(200, [[]]),
+        httpx.ConnectError("offline"),
+    ],
+)
+def test_google_html_errors_raise(response):
+    tr = GoogleHtmlTranslator(client=_FakeClient([], [response]))
+    with pytest.raises(GoogleFreeError):
+        tr.translate("Привет", target_lang="en", source_lang="ru")
+
+
 # ---------- Microsoft ----------
 
 
-def test_microsoft_translates_and_caches_token():
+def test_microsoft_translates_without_auth_token():
     client = _FakeClient(
-        [_FakeResp(200, text="token-1")],
+        [],
         [_ms_ok("Hello", "ru"), _ms_ok("How are you?", "ru")],
     )
     tr = MicrosoftFreeTranslator(client=client)
@@ -154,34 +236,23 @@ def test_microsoft_translates_and_caches_token():
     assert res.text == "Hello"
     assert res.source_lang == "ru"
     call = client.post_calls[0]
-    assert call["headers"]["Authorization"] == "Bearer token-1"
-    assert call["params"] == {"api-version": "3.0", "to": "en", "from": "ru"}
-    assert call["json"] == [{"Text": "Привет"}]
+    assert call["url"] == "https://edge.microsoft.com/translate/translatetext"
+    assert call["headers"]["Content-Type"] == "application/json"
+    assert "Authorization" not in call["headers"]
+    assert call["params"] == {
+        "to": "en",
+        "isEnterpriseClient": "false",
+        "from": "ru",
+    }
+    assert call["json"] == ["Привет"]
 
     tr.translate("Как дела?", target_lang="en", source_lang="ru")
-    assert len(client.get_calls) == 1
+    assert len(client.get_calls) == 0
     assert len(client.post_calls) == 2
 
 
-def test_microsoft_refreshes_token_on_401():
-    client = _FakeClient(
-        [_FakeResp(200, text="token-1"), _FakeResp(200, text="token-2")],
-        [_FakeResp(401, text="expired"), _ms_ok("Hello", "ru")],
-    )
-    tr = MicrosoftFreeTranslator(client=client)
-
-    res = tr.translate("Привет", target_lang="en", source_lang="ru")
-
-    assert res.text == "Hello"
-    assert len(client.get_calls) == 2
-    assert client.post_calls[1]["headers"]["Authorization"] == "Bearer token-2"
-
-
 def test_microsoft_autodetect_and_zh_mapping():
-    client = _FakeClient(
-        [_FakeResp(200, text="token-1")],
-        [_ms_ok("Привет", "zh")],
-    )
+    client = _FakeClient([], [_ms_ok("Привет", "zh")])
     tr = MicrosoftFreeTranslator(client=client)
 
     res = tr.translate("Hello", target_lang="zh")
@@ -190,30 +261,36 @@ def test_microsoft_autodetect_and_zh_mapping():
     assert res.source_lang == "zh"
     params = client.post_calls[0]["params"]
     assert params["to"] == "zh-Hans"
+    assert params["isEnterpriseClient"] == "false"
     assert "from" not in params
 
 
+def test_microsoft_splits_long_text():
+    text = " ".join(["слово"] * 800)
+    client = _FakeClient([], [_ms_ok("part", "ru")] * 10)
+    tr = MicrosoftFreeTranslator(client=client)
+
+    res = tr.translate(text, target_lang="en", source_lang="ru")
+
+    assert len(client.post_calls) > 1
+    assert res.text.startswith("part part")
+    for call in client.post_calls:
+        assert len(call["json"][0].encode("utf-8")) <= 3500
+
+
 @pytest.mark.parametrize(
-    "get_response,post_responses",
+    "post_response",
     [
-        (_FakeResp(500, text="auth failed"), []),
-        (_FakeResp(200, text=""), []),
-        (
-            _FakeResp(200, text="token-1"),
-            [_FakeResp(500, text="translate failed")],
-        ),
-        (
-            _FakeResp(200, text="token-1"),
-            [_FakeResp(200, {"bad": "shape"})],
-        ),
-        (
-            httpx.ConnectError("offline"),
-            [],
-        ),
+        _FakeResp(500, text="translate failed"),
+        _FakeResp(404, text="not found"),
+        _FakeResp(200, {"bad": "shape"}),
+        _FakeResp(200, [{"translations": []}]),
+        _FakeResp(200, [{"translations": [{"text": ""}]}]),
+        httpx.ConnectError("offline"),
     ],
 )
-def test_microsoft_errors_raise(get_response, post_responses):
-    client = _FakeClient([get_response], post_responses)
+def test_microsoft_errors_raise(post_response):
+    client = _FakeClient([], [post_response])
     tr = MicrosoftFreeTranslator(client=client)
     with pytest.raises(MicrosoftFreeError):
         tr.translate("Привет", target_lang="en", source_lang="ru")
@@ -276,6 +353,20 @@ def test_fallback_skips_empty_translation():
 
     assert chain.translate("Привет", target_lang="en", source_lang="ru").text == "Hello"
     assert len(good.calls) == 1
+
+
+def test_fallback_diagnostics_reports_each_provider():
+    first = _Provider("mymemory", error=RuntimeError("quota exhausted"))
+    second = _Provider("microsoft", result=TranslationResult("Hello", "ru", "en"))
+    chain = FallbackTranslator([first, second])
+
+    diag = chain.diagnostics("Привет, как дела?", target_lang="en")
+
+    assert [d["provider"] for d in diag] == ["mymemory", "microsoft"]
+    assert diag[0]["ok"] is False
+    assert "quota exhausted" in diag[0]["error"]
+    assert diag[1]["ok"] is True
+    assert diag[1]["text"] == "Hello"
 
 
 def test_fallback_all_failed_raises_with_details():
