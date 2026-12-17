@@ -1,11 +1,11 @@
 {
   "name": "Translator AR",
   "short_name": "Translator",
-  "description": "Синхронный переводчик с AR-режимом",
+  "description": "Комнаты с синхронным переводом, голосовой ввод и AR-OCR",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b0d12",
-  "theme_color": "#0b0d12",
+  "background_color": "#0d0f12",
+  "theme_color": "#0d0f12",
   "orientation": "portrait",
   "icons": [
     {

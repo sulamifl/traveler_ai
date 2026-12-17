@@ -438,3 +438,74 @@ def test_join_duplicate_returns_error():
         )
         msg = ws.receive_json()
         assert msg["type"] == "error"
+
+
+def test_rooms_and_chat_pages_served():
+    client = _client()
+    for path in ("/rooms", "/chat"):
+        resp = client.get(path)
+        assert resp.status_code == 200
+        assert "text/html" in resp.headers["content-type"]
+        assert "Translator AR" in resp.text
+        assert "/api/rooms" in resp.text
+
+
+def test_quick_translate_endpoint():
+    client = _client()
+    resp = client.post(
+        "/api/translate",
+        json={"text": "Привет", "source_lang": "ru", "target_lang": "en"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["text"] == "[en] Привет"
+    assert data["original"] == "Привет"
+    assert data["source_lang"] == "ru"
+    assert data["target_lang"] == "en"
+
+    blank = client.post(
+        "/api/translate",
+        json={"text": "   ", "source_lang": "ru", "target_lang": "en"},
+    )
+    assert blank.status_code == 400
+
+
+def test_quick_translate_without_translator_returns_503():
+    client = TestClient(create_app())
+    resp = client.post(
+        "/api/translate",
+        json={"text": "Привет", "target_lang": "en"},
+    )
+    assert resp.status_code == 503
+
+
+def test_rooms_api_lists_and_returns_room():
+    client = _client()
+    assert client.get("/api/rooms").json() == {"rooms": []}
+    assert client.get("/api/rooms/demo").status_code == 404
+
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(
+            {"type": "join", "participant_id": "alice", "name": "Alice",
+             "language": "ru", "role": "speaker"}
+        )
+        joined = ws.receive_json()
+        assert joined["type"] == "joined"
+        assert joined["participants"] == [
+            {"id": "alice", "name": "Alice", "language": "ru", "role": "speaker"}
+        ]
+
+        rooms = client.get("/api/rooms").json()["rooms"]
+        assert len(rooms) == 1
+        assert rooms[0]["id"] == "demo"
+        assert rooms[0]["count"] == 1
+        assert rooms[0]["speaker_id"] == "alice"
+        assert rooms[0]["participants"][0]["language"] == "ru"
+
+        room = client.get("/api/rooms/demo").json()
+        assert room["id"] == "demo"
+        assert room["count"] == 1
+
+    # После выхода участника комната больше не числится активной.
+    assert client.get("/api/rooms").json() == {"rooms": []}
+    assert client.get("/api/rooms/demo").status_code == 404

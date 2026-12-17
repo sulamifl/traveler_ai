@@ -3,140 +3,369 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0d12" />
+  <meta name="theme-color" content="#0d0f12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Translator AR" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/static/icon.svg" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <title>Translator AR — Групповой режим</title>
+  <title>Translator AR — синхронный перевод и комнаты</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="toast-stack" id="toasts"></div>
-  <header class="app-header">
-    <div class="brand">
-      <span class="brand-dot"></span>
-      <span>Translator AR</span>
-    </div>
-    <div id="status" class="status-pill">
-      <span class="dot"></span>
-      <span id="status-text">Не подключено</span>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Translator AR — на главную">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6.5h9M8.5 4v2.5M6 10.5c1.6 2.4 3.6 4 6 5.2"/>
+            <path d="M12.5 5.5c1.4 4.4 4.2 7.8 8 10.1"/>
+            <path d="M19.5 5.5c-1.2 3.6-3.6 6.6-6.8 8.8"/>
+          </svg>
+        </span>
+        <span class="brand-name">Translator <b>AR</b></span>
+      </a>
+
+      <nav class="top-nav" aria-label="Основная навигация">
+        <a href="/" data-nav="home">Главная</a>
+        <a href="/rooms" data-nav="rooms">Комнаты</a>
+        <a href="/ar" data-nav="ar">AR-режим</a>
+      </nav>
+
+      <span class="header-note">без ключей · 7 языков</span>
     </div>
   </header>
 
-  <main>
-    <section class="card">
-      <h2 class="card-title">Подключение</h2>
-      <div class="grid">
-        <div class="field">
-          <label for="session">Сессия</label>
-          <input id="session" value="demo" />
-        </div>
-        <div class="field">
-          <label for="pid">ID</label>
-          <input id="pid" value="user1" />
-        </div>
-        <div class="field">
-          <label for="name">Имя</label>
-          <input id="name" value="User" />
-        </div>
-        <div class="field">
-          <label for="lang">Мой язык</label>
-          <select id="lang">
-            <option value="ru">Русский</option>
-            <option value="en" selected>English</option>
-            <option value="de">Deutsch</option>
-            <option value="fr">Français</option>
-            <option value="es">Español</option>
-            <option value="zh">中文</option>
-            <option value="ja">日本語</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="role">Роль</label>
-          <select id="role">
-            <option value="listener" selected>Слушатель</option>
-            <option value="speaker">Говорящий</option>
-          </select>
-        </div>
-      </div>
-      <div class="row" style="margin-top: 12px;">
-        <button id="connect" class="primary grow">Подключиться</button>
-        <button id="disconnect" class="ghost" disabled>Отключиться</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 class="card-title">Реплика</h2>
-      <div id="activity" class="activity" hidden>
-        <span class="activity-dot"></span>
-        <span id="activity-text">Готово</span>
-      </div>
-      <div class="field">
-        <textarea id="text" rows="2" placeholder="Введите текст или нажмите микрофон..."></textarea>
-      </div>
-      <div class="row" style="margin-top: 12px;">
-        <div class="field grow">
-          <label for="src">Исходный язык</label>
-          <select id="src">
-            <option value="ru">Русский</option>
-            <option value="en" selected>English</option>
-            <option value="de">Deutsch</option>
-            <option value="fr">Français</option>
-            <option value="es">Español</option>
-            <option value="zh">中文</option>
-            <option value="ja">日本語</option>
-          </select>
-        </div>
-        <button id="mic" class="mic-btn" title="Говорить" aria-label="Говорить">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+  <main class="page">
+    <section class="hero">
+      <p class="hero-eyebrow">Синхронный перевод для встреч</p>
+      <h1>Говорите свободно.<em>Каждый услышит на своём.</em></h1>
+      <p class="hero-lead">
+        Создайте комнату для встречи: речь распознаётся на лету, перевод приходит
+        каждому участнику на его языке. А камера переведёт надписи вокруг вас.
+      </p>
+      <div class="hero-actions">
+        <button id="hero-create" class="primary" type="button">
+          Создать комнату
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </button>
-        <button id="speak" class="primary" disabled>Сказать</button>
-        <button id="question" class="ghost" disabled>Вопрос</button>
+        <a class="btn ghost" href="/ar">Открыть AR-перевод</a>
       </div>
-      <div id="rec-status" style="margin-top: 10px; display: none;">
-        <span class="recording-badge"><span class="dot"></span><span id="rec-label">Идёт запись…</span></span>
+      <div class="hero-facts" aria-label="Возможности">
+        <span>7 языков</span>
+        <span>Vosk работает офлайн</span>
+        <span>MyMemory без ключей</span>
+        <span>Tesseract OCR</span>
       </div>
     </section>
 
-    <section class="card">
-      <h2 class="card-title">Лента переводов</h2>
-      <div id="log">
-        <div class="empty">Пока пусто. Подключитесь и отправьте реплику.</div>
+    <section class="workspace" aria-label="Рабочая область">
+      <div class="workspace-shell">
+        <div class="workspace-head">
+          <span class="workspace-kicker">Рабочая область</span>
+          <div class="tabs" role="tablist" aria-label="Инструменты">
+            <button class="tab active" type="button" role="tab" aria-selected="true" data-tab="translate">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9M8.5 4v2M5.5 10.5c1.6 2.4 3.7 4.1 6.2 5.4"/><path d="M13 5.5c1.4 4.4 4.2 7.9 8 10.2"/><path d="M20 5.5c-1.2 3.6-3.6 6.7-6.8 9"/></svg>
+              Перевод
+            </button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-tab="ar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><circle cx="12" cy="12" r="3.2"/></svg>
+              AR-распознавание
+            </button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-tab="rooms">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.6L4 19.5l1.4-4.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>
+              Комнаты и чат
+            </button>
+          </div>
+        </div>
+
+        <!-- Перевод -->
+        <section class="panel" data-panel="translate" role="tabpanel">
+          <p class="section-label">Текстовый перевод</p>
+          <h2 class="section-title">Наберите фразу — перевод появится сразу</h2>
+          <p class="section-hint">Быстрый перевод без подключения к комнате. Можно надиктовать текст голосом.</p>
+
+          <div class="translate-grid" style="margin-top: 20px;">
+            <div class="translator-form">
+              <div class="lang-row">
+                <div class="lang-field">
+                  <label for="quick-source">С языка</label>
+                  <select id="quick-source">
+                    <option value="ru" selected>Русский</option>
+                    <option value="en">English</option>
+                    <option value="de">Deutsch</option>
+                    <option value="fr">Français</option>
+                    <option value="es">Español</option>
+                    <option value="zh">中文</option>
+                    <option value="ja">日本語</option>
+                  </select>
+                </div>
+                <button id="quick-swap" class="swap-btn" type="button" aria-label="Поменять языки" title="Поменять языки">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>
+                </button>
+                <div class="lang-field">
+                  <label for="quick-target">На язык</label>
+                  <select id="quick-target">
+                    <option value="ru">Русский</option>
+                    <option value="en" selected>English</option>
+                    <option value="de">Deutsch</option>
+                    <option value="fr">Français</option>
+                    <option value="es">Español</option>
+                    <option value="zh">中文</option>
+                    <option value="ja">日本語</option>
+                  </select>
+                </div>
+              </div>
+              <textarea id="quick-text" placeholder="Введите текст или скажите в микрофон…" aria-label="Текст для перевода"></textarea>
+              <div class="text-box-foot">
+                <div class="row">
+                  <button id="quick-mic" class="mic-btn small" type="button" title="Записать голос">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/></svg>
+                    <span>Голос</span>
+                  </button>
+                  <span id="quick-rec-status" class="rec-status" hidden>
+                    <span class="recording-badge"><span class="dot"></span><span id="quick-rec-label">Запись…</span></span>
+                  </span>
+                  <span id="quick-status" class="note" aria-live="polite"></span>
+                </div>
+                <button id="quick-translate" class="primary" type="button">Перевести</button>
+              </div>
+            </div>
+
+            <div class="result-panel" aria-live="polite">
+              <div class="result-head">
+                <span class="section-label">Перевод</span>
+                <span id="quick-result-lang" class="mini-tag">—</span>
+              </div>
+              <div class="result-body">
+                <p id="quick-placeholder" class="result-placeholder">Здесь появится перевод. MyMemory работает бесплатно и без ключей.</p>
+                <p id="quick-result-text" class="result-text" hidden></p>
+              </div>
+              <p id="quick-result-original" class="result-original" hidden></p>
+              <div class="result-actions">
+                <button id="quick-copy" class="ghost small" type="button" hidden>Скопировать</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- AR -->
+        <section class="panel" data-panel="ar" role="tabpanel" hidden>
+          <p class="section-label">AR-режим</p>
+          <h2 class="section-title">Наведите камеру на текст</h2>
+          <p class="section-hint">Tesseract распознает надпись, а перевод ляжет прямо поверх неё в рамке.</p>
+
+          <div class="ar-grid" style="margin-top: 20px;">
+            <div class="ar-camera">
+              <div class="video-wrap">
+                <video id="ar-video" autoplay playsinline muted></video>
+                <canvas id="ar-overlay"></canvas>
+                <div id="ar-placeholder" class="video-placeholder">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>Камера выключена.<br />Включите её, чтобы переводить текст в кадре.</span>
+                </div>
+              </div>
+              <div class="camera-controls">
+                <button id="ar-start" class="primary" type="button">Включить камеру</button>
+                <button id="ar-stop" class="ghost" type="button" disabled>Выключить</button>
+                <button id="ar-scan" class="ghost" type="button" disabled>Распознать кадр</button>
+                <button id="ar-auto" class="ghost" type="button" disabled>Авто</button>
+              </div>
+            </div>
+
+            <div class="ar-side">
+              <div class="field-grid">
+                <div class="field">
+                  <label for="ar-target">Перевести на</label>
+                  <select id="ar-target">
+                    <option value="ru" selected>Русский</option>
+                    <option value="en">English</option>
+                    <option value="de">Deutsch</option>
+                    <option value="fr">Français</option>
+                    <option value="es">Español</option>
+                    <option value="zh">中文</option>
+                    <option value="ja">日本語</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ar-source">Язык текста в кадре</label>
+                  <select id="ar-source">
+                    <option value="eng" selected>English</option>
+                    <option value="rus">Русский</option>
+                    <option value="deu">Deutsch</option>
+                    <option value="fra">Français</option>
+                    <option value="spa">Español</option>
+                    <option value="chi_sim">中文</option>
+                    <option value="jpn">日本語</option>
+                  </select>
+                </div>
+              </div>
+              <div id="ar-activity" class="activity" hidden>
+                <span class="activity-dot"></span>
+                <span id="ar-activity-text">Готово</span>
+              </div>
+              <div class="side-panel">
+                <div class="side-head">
+                  <h3 class="side-title">Найденный текст</h3>
+                </div>
+                <div id="ar-log" class="log ar-results">
+                  <div class="empty">Наведите камеру на текст и нажмите «Распознать кадр».</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Комнаты -->
+        <section class="panel" data-panel="rooms" role="tabpanel" hidden>
+          <div id="room-lobby" class="rooms-grid">
+            <div class="room-form">
+              <p class="section-label">Комнаты</p>
+              <h2 class="section-title">Встреча с синхронным переводом</h2>
+              <p class="section-hint">
+                Создайте комнату или войдите по коду. Говорящий видит распознанную речь сразу,
+                а каждый слушатель получает перевод на свой язык.
+              </p>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="name">Ваше имя</label>
+                  <input id="name" type="text" placeholder="Например, Анна" autocomplete="name" maxlength="40" />
+                </div>
+                <div class="field">
+                  <label for="lang">Мой язык</label>
+                  <select id="lang">
+                    <option value="ru" selected>Русский</option>
+                    <option value="en">English</option>
+                    <option value="de">Deutsch</option>
+                    <option value="fr">Français</option>
+                    <option value="es">Español</option>
+                    <option value="zh">中文</option>
+                    <option value="ja">日本語</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="role">Роль</label>
+                  <select id="role">
+                    <option value="listener" selected>Слушатель</option>
+                    <option value="speaker">Говорящий</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="session">Код комнаты</label>
+                  <input id="session" type="text" placeholder="например, team-call" autocomplete="off" maxlength="48" />
+                </div>
+                <input id="pid" type="hidden" value="user1" />
+              </div>
+              <div class="room-actions">
+                <button id="create-room" class="primary" type="button">Создать комнату</button>
+                <button id="connect" class="ghost" type="button">Войти по коду</button>
+              </div>
+              <p class="section-hint">Ссылку-приглашение можно скопировать внутри комнаты.</p>
+            </div>
+
+            <div class="side-panel">
+              <div class="side-head">
+                <div>
+                  <p class="section-label">Сейчас в сети</p>
+                  <h3 class="side-title">Активные комнаты</h3>
+                </div>
+                <button id="refresh-rooms" class="quiet small" type="button">Обновить</button>
+              </div>
+              <div id="rooms-list" class="rooms-list">
+                <div class="empty">Загружаем комнаты…</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="room-meeting" hidden>
+            <div class="meeting-head">
+              <div>
+                <p id="meeting-code" class="meeting-code">Комната</p>
+                <h2 id="room-title" class="meeting-title">room</h2>
+              </div>
+              <div class="meeting-actions">
+                <div id="status" class="status-pill">
+                  <span class="dot"></span>
+                  <span id="status-text">Не подключено</span>
+                </div>
+                <button id="copy-invite" class="ghost small" type="button">Пригласить</button>
+                <button id="disconnect" class="ghost small" type="button" disabled>Выйти</button>
+              </div>
+            </div>
+
+            <div id="participants" class="participants" aria-label="Участники комнаты"></div>
+
+            <div class="feed">
+              <div class="feed-head">
+                <span class="feed-title">Лента переводов</span>
+              </div>
+              <div id="activity" class="activity" hidden>
+                <span class="activity-dot"></span>
+                <span id="activity-text">Готово</span>
+              </div>
+              <div id="log" class="log">
+                <div class="empty">Реплики и переводы появятся здесь.</div>
+              </div>
+            </div>
+
+            <div class="composer">
+              <textarea id="text" rows="2" placeholder="Напишите сообщение или включите микрофон…"></textarea>
+              <div class="composer-row">
+                <div class="lang-inline">
+                  <select id="src" aria-label="Язык речи">
+                    <option value="ru" selected>Русский</option>
+                    <option value="en">English</option>
+                    <option value="de">Deutsch</option>
+                    <option value="fr">Français</option>
+                    <option value="es">Español</option>
+                    <option value="zh">中文</option>
+                    <option value="ja">日本語</option>
+                  </select>
+                </div>
+                <button id="mic" class="mic-btn" type="button" title="Говорить" aria-label="Говорить">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/></svg>
+                  <span>Микрофон</span>
+                </button>
+                <div id="rec-status" class="rec-status" hidden>
+                  <span class="recording-badge"><span class="dot"></span><span id="rec-label">Слушаю…</span></span>
+                </div>
+                <span class="composer-spacer"></span>
+                <button id="question" class="ghost" type="button" disabled>Вопрос</button>
+                <button id="speak" class="primary" type="button" disabled>Отправить</button>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
   </main>
 
-  <nav class="bottom-nav">
-    <a class="nav-item active" href="/">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-      <span>Чат</span>
+  <footer class="site-footer">
+    <p>Translator AR · локальное распознавание Vosk · OCR Tesseract · перевод MyMemory</p>
+  </footer>
+
+  <nav class="bottom-nav" aria-label="Мобильная навигация">
+    <a href="/" data-nav="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1Z"/></svg>
+      <span>Главная</span>
     </a>
-    <a class="nav-item" href="/ar">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    <a href="/rooms" data-nav="rooms">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.6L4 19.5l1.4-4.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>
+      <span>Комнаты</span>
+    </a>
+    <a href="/ar" data-nav="ar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><circle cx="12" cy="12" r="3.2"/></svg>
       <span>AR</span>
     </a>
   </nav>
 
   <script>
     const $ = (id) => document.getElementById(id);
-    let ws = null;
-    let recording = false;
-    let micBusy = false;
-    let micStream = null;
-    let audioCtx = null;
-    let sourceNode = null;
-    let processor = null;
-    let silentGain = null;
-    let recBuffers = [];
-    let recSampleRate = 44100;
-    let streaming = false;
-    let streamBuffer = [];
-    let streamBufferSamples = 0;
-    let streamCommitted = "";
-    const liveCaptions = new Map();
+
+    /* ---------- Общие утилиты ---------- */
 
     function toast(text, kind) {
       const stack = $("toasts");
@@ -146,23 +375,9 @@
       stack.appendChild(el);
       setTimeout(() => {
         el.style.opacity = "0";
-        el.style.transform = "translateY(-8px)";
+        el.style.transform = "translateY(-6px)";
         setTimeout(() => el.remove(), 250);
       }, 3200);
-    }
-
-    function setActivity(text, kind) {
-      const el = $("activity");
-      const label = $("activity-text");
-      if (!text) {
-        el.hidden = true;
-        el.classList.remove("busy", "done", "error");
-        return;
-      }
-      el.hidden = false;
-      el.classList.remove("busy", "done", "error");
-      if (kind) el.classList.add(kind);
-      label.textContent = text;
     }
 
     function setBusy(btn, busy) {
@@ -170,6 +385,61 @@
       btn.classList.toggle("btn-loading", !!busy);
       btn.disabled = !!busy;
     }
+
+    function randomId(prefix) {
+      return prefix + "-" + Math.random().toString(36).slice(2, 7);
+    }
+
+    function initials(name) {
+      const words = String(name || "?").trim().split(/\s+/).filter(Boolean);
+      if (!words.length) return "?";
+      if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+      return (words[0][0] + words[1][0]).toUpperCase();
+    }
+
+    function avatarEl(name) {
+      const el = document.createElement("span");
+      el.className = "avatar";
+      el.textContent = initials(name);
+      return el;
+    }
+
+    /* ---------- Вкладки ---------- */
+
+    const TABS = ["translate", "ar", "rooms"];
+    let activeTab = "translate";
+
+    function activateTab(tab, opts = {}) {
+      if (!TABS.includes(tab)) tab = "translate";
+      activeTab = tab;
+      document.querySelectorAll(".tab").forEach((btn) => {
+        const on = btn.dataset.tab === tab;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      document.querySelectorAll(".panel").forEach((panel) => {
+        panel.hidden = panel.dataset.panel !== tab;
+      });
+      if (opts.updateUrl !== false) {
+        const path = tab === "rooms" ? "/rooms" : "/";
+        const search = tab === "ar" ? "?tab=ar" : "";
+        history.replaceState(null, "", path + search);
+      }
+      const navKey = tab === "rooms" ? "rooms" : "home";
+      document.querySelectorAll("[data-nav]").forEach((a) => {
+        a.classList.toggle("active", a.dataset.nav === navKey);
+      });
+      if (tab !== "ar" && typeof arStopCamera === "function") {
+        try { arStopCamera(); } catch (_) {}
+      }
+      if (tab === "rooms") refreshRooms(!!opts.silentRooms);
+    }
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => activateTab(btn.dataset.tab));
+    });
+
+    /* ---------- Кодирование аудио ---------- */
 
     function writeString(view, offset, value) {
       for (let i = 0; i < value.length; i++) {
@@ -180,10 +450,10 @@
     function downsampleTo16k(input, sampleRate) {
       const targetRate = 16000;
       if (sampleRate === targetRate || input.length === 0) return input;
-      const newLen = Math.max(1, Math.round(input.length * targetRate / sampleRate));
+      const newLen = Math.max(1, Math.round((input.length * targetRate) / sampleRate));
       const out = new Float32Array(newLen);
       for (let i = 0; i < newLen; i++) {
-        const pos = i * sampleRate / targetRate;
+        const pos = (i * sampleRate) / targetRate;
         const i0 = Math.min(input.length - 1, Math.floor(pos));
         const i1 = Math.min(input.length - 1, i0 + 1);
         const frac = pos - i0;
@@ -247,6 +517,877 @@
       return new Blob([view], { type: "audio/wav" });
     }
 
+    /* ---------- Быстрый перевод ---------- */
+
+    let quickLast = null;
+
+    function showQuickResult(translated, original, source, target) {
+      quickLast = { translated, original, source, target };
+      $("quick-placeholder").hidden = true;
+      $("quick-result-text").hidden = false;
+      $("quick-result-text").textContent = translated;
+      $("quick-result-original").hidden = false;
+      $("quick-result-original").textContent =
+        "Оригинал: " + original + " · " + source.toUpperCase() + " → " + target.toUpperCase();
+      $("quick-result-lang").textContent = source.toUpperCase() + " → " + target.toUpperCase();
+      $("quick-copy").hidden = false;
+    }
+
+    async function quickTranslate() {
+      const text = $("quick-text").value.trim();
+      if (!text) {
+        toast("Введите текст для перевода", "error");
+        $("quick-text").focus();
+        return;
+      }
+      const source = $("quick-source").value;
+      const target = $("quick-target").value;
+      if (source === target) {
+        showQuickResult(text, text, source, target);
+        return;
+      }
+      const btn = $("quick-translate");
+      setBusy(btn, true);
+      try {
+        const resp = await fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, source_lang: source, target_lang: target }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || "HTTP " + resp.status);
+        showQuickResult(data.text, data.original || text, data.source_lang || source, data.target_lang || target);
+      } catch (err) {
+        toast("Ошибка перевода: " + err.message, "error");
+      } finally {
+        setBusy(btn, false);
+      }
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("Скопировано", "success");
+      } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          toast("Скопировано", "success");
+        } catch (e) {
+          toast("Не удалось скопировать", "error");
+        }
+        ta.remove();
+      }
+    }
+
+    $("quick-translate").addEventListener("click", quickTranslate);
+    $("quick-copy").addEventListener("click", () => {
+      if (quickLast) copyText(quickLast.translated);
+    });
+    $("quick-swap").addEventListener("click", () => {
+      const s = $("quick-source").value;
+      const t = $("quick-target").value;
+      $("quick-source").value = t;
+      $("quick-target").value = s;
+      if (quickLast) {
+        $("quick-text").value = quickLast.translated;
+        showQuickResult(quickLast.original, quickLast.translated, t, s);
+      }
+    });
+    $("quick-text").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        quickTranslate();
+      }
+    });
+
+    /* ---------- Голос в быстром переводе ---------- */
+
+    let quickRecording = false;
+    let quickBusy = false;
+    let quickStream = null;
+    let quickCtx = null;
+    let quickSourceNode = null;
+    let quickProcessor = null;
+    let quickGain = null;
+    let quickBuffers = [];
+    let quickRate = 44100;
+
+    function cleanupQuickAudio() {
+      quickRecording = false;
+      if (quickProcessor) {
+        try { quickProcessor.disconnect(); } catch (_) {}
+        quickProcessor.onaudioprocess = null;
+        quickProcessor = null;
+      }
+      if (quickSourceNode) {
+        try { quickSourceNode.disconnect(); } catch (_) {}
+        quickSourceNode = null;
+      }
+      if (quickGain) {
+        try { quickGain.disconnect(); } catch (_) {}
+        quickGain = null;
+      }
+      if (quickCtx) {
+        try { quickCtx.close(); } catch (_) {}
+        quickCtx = null;
+      }
+      if (quickStream) {
+        quickStream.getTracks().forEach((t) => t.stop());
+        quickStream = null;
+      }
+      $("quick-mic").classList.remove("recording");
+      $("quick-rec-status").hidden = true;
+    }
+
+    async function startQuickRecording() {
+      if (quickRecording || quickBusy) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        toast("Браузер не поддерживает запись с микрофона", "error");
+        return;
+      }
+      try {
+        quickStream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        });
+      } catch (err) {
+        toast("Нет доступа к микрофону: " + err.message, "error");
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        quickStream.getTracks().forEach((t) => t.stop());
+        quickStream = null;
+        toast("Браузер не поддерживает Web Audio", "error");
+        return;
+      }
+      quickCtx = new AudioCtx();
+      try { await quickCtx.resume(); } catch (_) {}
+      quickRate = quickCtx.sampleRate;
+      quickBuffers = [];
+      quickSourceNode = quickCtx.createMediaStreamSource(quickStream);
+      quickProcessor = quickCtx.createScriptProcessor(4096, 1, 1);
+      quickProcessor.onaudioprocess = (e) => {
+        if (!quickRecording) return;
+        quickBuffers.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      };
+      quickGain = quickCtx.createGain();
+      quickGain.gain.value = 0;
+      quickSourceNode.connect(quickProcessor);
+      quickProcessor.connect(quickGain);
+      quickGain.connect(quickCtx.destination);
+
+      quickRecording = true;
+      $("quick-mic").classList.add("recording");
+      $("quick-rec-status").hidden = false;
+      $("quick-rec-label").textContent = "Говорите…";
+      $("quick-status").textContent = "";
+    }
+
+    async function stopQuickRecording() {
+      if (!quickRecording) return;
+      const chunks = quickBuffers;
+      quickBuffers = [];
+      cleanupQuickAudio();
+      if (!chunks.length) return;
+      quickBusy = true;
+      $("quick-mic").disabled = true;
+      $("quick-status").textContent = "Распознаю речь…";
+      try {
+        const form = new FormData();
+        form.append("file", encodeWav(chunks, quickRate), "speech.wav");
+        const lang = $("quick-source").value;
+        if (lang) form.append("language", lang);
+        const resp = await fetch("/stt", { method: "POST", body: form });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || "HTTP " + resp.status);
+        if (data.text) {
+          $("quick-text").value = data.text;
+          $("quick-status").textContent = "Распознано";
+          setTimeout(() => { if ($("quick-status").textContent === "Распознано") $("quick-status").textContent = ""; }, 1500);
+          quickTranslate();
+        } else {
+          $("quick-status").textContent = "Речь не распознана";
+          toast("Речь не распознана", "error");
+        }
+      } catch (err) {
+        $("quick-status").textContent = "";
+        toast("Ошибка STT: " + err.message, "error");
+      } finally {
+        quickBusy = false;
+        $("quick-mic").disabled = false;
+      }
+    }
+
+    $("quick-mic").addEventListener("click", () => {
+      if (quickRecording) stopQuickRecording();
+      else startQuickRecording();
+    });
+
+    /* ---------- AR ---------- */
+
+    const arVideo = $("ar-video");
+    const arOverlay = $("ar-overlay");
+    const arCtx = arOverlay ? arOverlay.getContext("2d") : null;
+    let arStream = null;
+    let arAutoTimer = null;
+
+    function arSetActivity(text, kind) {
+      const el = $("ar-activity");
+      const label = $("ar-activity-text");
+      if (!text) {
+        el.hidden = true;
+        el.classList.remove("busy", "done", "error");
+        return;
+      }
+      el.hidden = false;
+      el.classList.remove("busy", "done", "error");
+      if (kind) el.classList.add(kind);
+      label.textContent = text;
+    }
+
+    function arLog(text, meta, kind) {
+      const logEl = $("ar-log");
+      const empty = logEl.querySelector(".empty");
+      if (empty) empty.remove();
+      const div = document.createElement("div");
+      div.className = "entry" + (kind ? " " + kind : "");
+      if (meta) {
+        const m = document.createElement("div");
+        m.className = "meta";
+        m.textContent = meta;
+        div.appendChild(m);
+      }
+      const t = document.createElement("div");
+      t.className = "text";
+      t.textContent = text;
+      div.appendChild(t);
+      logEl.prepend(div);
+    }
+
+    async function arStartCamera() {
+      if (!arVideo) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        toast("Браузер не поддерживает доступ к камере", "error");
+        return;
+      }
+      try {
+        arStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" },
+          audio: false,
+        });
+        arVideo.srcObject = arStream;
+        await arVideo.play();
+        $("ar-placeholder").hidden = true;
+        $("ar-start").disabled = true;
+        $("ar-stop").disabled = false;
+        $("ar-scan").disabled = false;
+        $("ar-auto").disabled = false;
+        arSetActivity("Камера готова", "done");
+        setTimeout(() => {
+          if ($("ar-activity-text").textContent === "Камера готова") arSetActivity(null);
+        }, 1400);
+      } catch (err) {
+        arLog("Не удалось открыть камеру: " + err.message, "ошибка", "error");
+        toast("Не удалось открыть камеру: " + err.message, "error");
+        arSetActivity("Камера недоступна", "error");
+        setTimeout(() => arSetActivity(null), 2500);
+      }
+    }
+
+    function arStopCamera() {
+      if (arAutoTimer) {
+        clearInterval(arAutoTimer);
+        arAutoTimer = null;
+        if ($("ar-auto")) $("ar-auto").textContent = "Авто";
+        if ($("ar-auto")) $("ar-auto").classList.remove("active");
+      }
+      if (arStream) {
+        arStream.getTracks().forEach((t) => t.stop());
+        arStream = null;
+      }
+      if (arVideo) {
+        arVideo.srcObject = null;
+        if ($("ar-placeholder")) $("ar-placeholder").hidden = false;
+      }
+      if (arOverlay && arCtx) {
+        arCtx.clearRect(0, 0, arOverlay.width, arOverlay.height);
+      }
+      if ($("ar-start")) $("ar-start").disabled = false;
+      if ($("ar-stop")) $("ar-stop").disabled = true;
+      if ($("ar-scan")) $("ar-scan").disabled = true;
+      if ($("ar-auto")) $("ar-auto").disabled = true;
+      arSetActivity(null);
+    }
+
+    function arCaptureFrame() {
+      const w = arVideo.videoWidth || 640;
+      const h = arVideo.videoHeight || 480;
+      const tmp = document.createElement("canvas");
+      tmp.width = w;
+      tmp.height = h;
+      tmp.getContext("2d").drawImage(arVideo, 0, 0, w, h);
+      return tmp;
+    }
+
+    function arResizeOverlay() {
+      if (!arVideo || !arVideo.videoWidth) return;
+      const rect = arVideo.getBoundingClientRect();
+      arOverlay.width = Math.round(rect.width);
+      arOverlay.height = Math.round(rect.height);
+    }
+
+    function arDrawOverlay(blocks, scaleX, scaleY) {
+      arResizeOverlay();
+      arCtx.clearRect(0, 0, arOverlay.width, arOverlay.height);
+      arCtx.font = "600 14px -apple-system, system-ui, sans-serif";
+      arCtx.textBaseline = "top";
+      for (const b of blocks) {
+        const [x, y, w, h] = b.bbox;
+        const sx = x * scaleX, sy = y * scaleY;
+        const sw = w * scaleX, sh = h * scaleY;
+        arCtx.strokeStyle = "rgba(126, 166, 255, 0.95)";
+        arCtx.lineWidth = 2;
+        arCtx.strokeRect(sx, sy, sw, sh);
+        const label = b.translated_text || b.original_text;
+        const pad = 4;
+        const tw = arCtx.measureText(label).width;
+        arCtx.fillStyle = "rgba(11, 13, 18, 0.88)";
+        arCtx.fillRect(sx, sy - 22, tw + pad * 2, 20);
+        arCtx.fillStyle = "#f1efe8";
+        arCtx.fillText(label, sx + pad, sy - 20);
+      }
+    }
+
+    async function arScan() {
+      if (!arStream || !arVideo) return;
+      const scanBtn = $("ar-scan");
+      setBusy(scanBtn, true);
+      arSetActivity("Распознаю текст…", "busy");
+      const tmp = arCaptureFrame();
+      const blob = await new Promise((res) => tmp.toBlob(res, "image/jpeg", 0.85));
+      const form = new FormData();
+      form.append("file", blob, "frame.jpg");
+      form.append("target_lang", $("ar-target").value);
+      form.append("source_lang", $("ar-source").value);
+      try {
+        arSetActivity("Перевожу…", "busy");
+        const resp = await fetch("/ar/frame", { method: "POST", body: form });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.detail || "HTTP " + resp.status);
+        }
+        const data = await resp.json();
+        const blocks = data.blocks || [];
+        if (blocks.length === 0) {
+          arLog("Текст не найден", "OCR", "system");
+          arCtx.clearRect(0, 0, arOverlay.width, arOverlay.height);
+          arSetActivity("Текст не найден", "error");
+          setTimeout(() => arSetActivity(null), 1800);
+          return;
+        }
+        const scaleX = arOverlay.width / tmp.width;
+        const scaleY = arOverlay.height / tmp.height;
+        arDrawOverlay(blocks, scaleX, scaleY);
+        for (const b of blocks) {
+          arLog(b.translated_text, `оригинал: ${b.original_text}`, "");
+        }
+        arSetActivity(`Готово · ${blocks.length} блок(ов)`, "done");
+        setTimeout(() => arSetActivity(null), 1500);
+      } catch (err) {
+        arLog("Ошибка распознавания: " + err.message, "ошибка", "error");
+        toast("Ошибка распознавания: " + err.message, "error");
+        arSetActivity("Ошибка распознавания", "error");
+        setTimeout(() => arSetActivity(null), 2500);
+      } finally {
+        setBusy(scanBtn, false);
+      }
+    }
+
+    function arToggleAuto() {
+      if (arAutoTimer) {
+        clearInterval(arAutoTimer);
+        arAutoTimer = null;
+        $("ar-auto").textContent = "Авто";
+        $("ar-auto").classList.remove("active");
+        arSetActivity(null);
+      } else {
+        arAutoTimer = setInterval(arScan, 2500);
+        $("ar-auto").textContent = "Стоп";
+        $("ar-auto").classList.add("active");
+        toast("Авто-режим включён", "success");
+      }
+    }
+
+    if (arVideo) {
+      $("ar-start").addEventListener("click", arStartCamera);
+      $("ar-stop").addEventListener("click", arStopCamera);
+      $("ar-scan").addEventListener("click", arScan);
+      $("ar-auto").addEventListener("click", arToggleAuto);
+      window.addEventListener("resize", arResizeOverlay);
+      arVideo.addEventListener("loadedmetadata", arResizeOverlay);
+    }
+
+    /* ---------- Комнаты ---------- */
+
+    let ws = null;
+    let recording = false;
+    let micBusy = false;
+    let micStream = null;
+    let audioCtx = null;
+    let sourceNode = null;
+    let processor = null;
+    let silentGain = null;
+    let recBuffers = [];
+    let recSampleRate = 44100;
+    let streaming = false;
+    let streamBuffer = [];
+    let streamBufferSamples = 0;
+    let streamCommitted = "";
+    const liveCaptions = new Map();
+    let roomConnected = false;
+    let currentRoom = "";
+    let roomPollTimer = null;
+    let roomsTimer = null;
+
+    function setActivity(text, kind) {
+      const el = $("activity");
+      const label = $("activity-text");
+      if (!el || !label) return;
+      if (!text) {
+        el.hidden = true;
+        el.classList.remove("busy", "done", "error");
+        return;
+      }
+      el.hidden = false;
+      el.classList.remove("busy", "done", "error");
+      if (kind) el.classList.add(kind);
+      label.textContent = text;
+    }
+
+    function log(text, meta, kind) {
+      const logEl = $("log");
+      const empty = logEl.querySelector(".empty");
+      if (empty) empty.remove();
+      const div = document.createElement("div");
+      div.className = "entry" + (kind ? " " + kind : "");
+      if (meta) {
+        const m = document.createElement("div");
+        m.className = "meta";
+        m.textContent = meta;
+        div.appendChild(m);
+      }
+      const t = document.createElement("div");
+      t.className = "text";
+      t.textContent = text;
+      div.appendChild(t);
+      logEl.prepend(div);
+      logEl.scrollTop = 0;
+    }
+
+    function showLiveCaption(msg) {
+      const key = msg.from || "anon";
+      let el = liveCaptions.get(key);
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "entry live";
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        const text = document.createElement("div");
+        text.className = "text";
+        el.appendChild(meta);
+        el.appendChild(text);
+        $("log").prepend(el);
+        const empty = $("log").querySelector(".empty");
+        if (empty) empty.remove();
+        liveCaptions.set(key, el);
+      }
+      el.querySelector(".meta").textContent =
+        `… ${msg.author || key} → ${String(msg.target_lang || "").toUpperCase()} · ${msg.original}`;
+      el.querySelector(".text").textContent = msg.text;
+    }
+
+    function clearLiveCaption(from) {
+      const key = from || "anon";
+      const el = liveCaptions.get(key);
+      if (el) {
+        el.remove();
+        liveCaptions.delete(key);
+      }
+    }
+
+    function clearAllLiveCaptions() {
+      for (const el of liveCaptions.values()) el.remove();
+      liveCaptions.clear();
+    }
+
+    function resetSendButtons() {
+      for (const btn of [$("speak"), $("question")]) {
+        if (!btn) continue;
+        btn.classList.remove("btn-loading");
+        btn.disabled = !roomConnected;
+      }
+    }
+
+    function setConnected(on) {
+      roomConnected = !!on;
+      if ($("disconnect")) $("disconnect").disabled = !on;
+      const status = $("status");
+      if (status) status.classList.toggle("online", !!on);
+      if ($("status-text")) $("status-text").textContent = on ? "В комнате" : "Не подключено";
+      resetSendButtons();
+    }
+
+    function showMeeting(session) {
+      $("room-lobby").hidden = true;
+      $("room-meeting").hidden = false;
+      $("room-title").textContent = session;
+      $("meeting-code").textContent = "Комната · " + session;
+      $("participants").innerHTML = "";
+      $("log").innerHTML = '<div class="empty">Реплики и переводы появятся здесь.</div>';
+      liveCaptions.clear();
+      setActivity(null);
+    }
+
+    function showLobby() {
+      $("room-meeting").hidden = true;
+      $("room-lobby").hidden = false;
+      $("participants").innerHTML = "";
+      $("log").innerHTML = '<div class="empty">Реплики и переводы появятся здесь.</div>';
+      $("rec-status").hidden = true;
+      $("mic").classList.remove("recording");
+      $("status").classList.remove("online");
+      $("status-text").textContent = "Не подключено";
+      liveCaptions.clear();
+      setActivity(null);
+    }
+
+    function renderParticipants(list) {
+      const wrap = $("participants");
+      if (!wrap) return;
+      wrap.innerHTML = "";
+      const me = $("pid").value;
+      for (const p of list || []) {
+        const chip = document.createElement("div");
+        chip.className = "participant" + (p.id === me ? " is-me" : "");
+        chip.appendChild(avatarEl(p.name || p.id));
+        const nm = document.createElement("span");
+        nm.textContent = (p.name || p.id) + (p.id === me ? " (вы)" : "");
+        chip.appendChild(nm);
+        if (p.role === "speaker") {
+          const role = document.createElement("span");
+          role.className = "role-tag";
+          role.textContent = "спикер";
+          chip.appendChild(role);
+        }
+        const lg = document.createElement("span");
+        lg.className = "participant-lang";
+        lg.textContent = String(p.language || "").toUpperCase();
+        chip.appendChild(lg);
+        wrap.appendChild(chip);
+      }
+    }
+
+    async function loadHistory(sessionId) {
+      try {
+        const resp = await fetch(`/sessions/${encodeURIComponent(sessionId)}/history`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const entries = (data.entries || []).slice().reverse();
+        for (const e of entries) {
+          log(
+            e.translated_text,
+            `${e.author} → ${String(e.target_lang || "").toUpperCase()} · «${e.original_text}»`
+          );
+        }
+      } catch (_) {}
+    }
+
+    function startRoomPoll() {
+      stopRoomPoll();
+      pollRoom();
+      roomPollTimer = setInterval(pollRoom, 3000);
+    }
+
+    function stopRoomPoll() {
+      if (roomPollTimer) {
+        clearInterval(roomPollTimer);
+        roomPollTimer = null;
+      }
+    }
+
+    async function pollRoom() {
+      if (!currentRoom || !roomConnected) return;
+      try {
+        const resp = await fetch(`/api/rooms/${encodeURIComponent(currentRoom)}`);
+        if (resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data.participants)) renderParticipants(data.participants);
+        }
+      } catch (_) {}
+    }
+
+    function renderRooms(rooms) {
+      const list = $("rooms-list");
+      list.innerHTML = "";
+      if (!rooms.length) {
+        const d = document.createElement("div");
+        d.className = "empty";
+        d.textContent = "Пока нет активных комнат. Создайте первую — и отправьте ссылку-приглашение.";
+        list.appendChild(d);
+        return;
+      }
+      for (const room of rooms) {
+        const card = document.createElement("div");
+        card.className = "room-card";
+        const main = document.createElement("div");
+        main.className = "room-card-main";
+        const title = document.createElement("p");
+        title.className = "room-card-title";
+        title.textContent = room.id;
+        main.appendChild(title);
+        const langs = [...new Set((room.participants || []).map((p) => String(p.language || "").toUpperCase()).filter(Boolean))].join(" · ");
+        const meta = document.createElement("p");
+        meta.className = "room-card-meta";
+        meta.textContent = `${room.count} участн. · ${langs || "—"}`;
+        main.appendChild(meta);
+        card.appendChild(main);
+
+        const side = document.createElement("div");
+        side.className = "room-card-side";
+        const stack = document.createElement("span");
+        stack.className = "avatar-stack";
+        for (const p of (room.participants || []).slice(0, 3)) {
+          stack.appendChild(avatarEl(p.name || p.id));
+        }
+        side.appendChild(stack);
+        const join = document.createElement("button");
+        join.className = "ghost small";
+        join.type = "button";
+        join.textContent = "Войти";
+        join.addEventListener("click", () => joinRoomFromList(room.id));
+        side.appendChild(join);
+        card.appendChild(side);
+        list.appendChild(card);
+      }
+    }
+
+    async function refreshRooms(silent) {
+      const list = $("rooms-list");
+      if (!list) return;
+      try {
+        const resp = await fetch("/api/rooms");
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const data = await resp.json();
+        renderRooms(data.rooms || []);
+      } catch (_) {
+        if (!silent) {
+          list.innerHTML = "";
+          const d = document.createElement("div");
+          d.className = "empty";
+          d.textContent = "Не удалось загрузить список комнат";
+          list.appendChild(d);
+        }
+      }
+    }
+
+    function joinRoomFromList(roomId) {
+      $("session").value = roomId;
+      if (!$("name").value.trim()) {
+        toast("Сначала укажите имя", "error");
+        $("name").focus();
+        return;
+      }
+      connect(roomId);
+    }
+
+    function createRoom() {
+      if (!$("name").value.trim()) {
+        toast("Сначала укажите имя", "error");
+        $("name").focus();
+        return;
+      }
+      const code = randomId("room");
+      $("session").value = code;
+      connect(code);
+    }
+
+    function connect(roomOverride) {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+      const name = $("name").value.trim();
+      if (!name) {
+        toast("Сначала укажите имя", "error");
+        $("name").focus();
+        return;
+      }
+      let session = String(roomOverride || $("session").value.trim() || randomId("room"))
+        .trim().toLowerCase().replace(/\s+/g, "-");
+      if (!session) session = randomId("room");
+      $("session").value = session;
+      currentRoom = session;
+      localStorage.setItem("translator_name", name);
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const socket = new WebSocket(`${proto}://${location.host}/ws/${encodeURIComponent(session)}`);
+      ws = socket;
+      $("src").value = $("lang").value;
+      toast("Подключаемся к комнате " + session, "success");
+
+      socket.onopen = () => {
+        if (ws !== socket) return;
+        socket.send(JSON.stringify({
+          type: "join",
+          participant_id: $("pid").value.trim() || "user1",
+          name,
+          language: $("lang").value,
+          role: $("role").value,
+        }));
+      };
+
+      socket.onmessage = (ev) => {
+        if (ws !== socket) return;
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+
+        if (msg.type === "joined") {
+          setConnected(true);
+          showMeeting(session);
+          $("src").value = $("lang").value;
+          if (Array.isArray(msg.participants)) renderParticipants(msg.participants);
+          log(`Вы вошли в комнату «${session}» как ${msg.participant_id}`, "комната", "system");
+          startRoomPoll();
+          loadHistory(session);
+          refreshRooms(true);
+        } else if (msg.type === "translation") {
+          if (msg.from) clearLiveCaption(msg.from);
+          const author = msg.author || msg.from || "Участник";
+          log(
+            msg.text,
+            `${author} → ${String(msg.target_lang || "").toUpperCase()} · «${msg.original}»`
+          );
+          if (recording) {
+            setActivity("Слушаю…", "busy");
+          } else {
+            setActivity("Перевод получен", "done");
+            setTimeout(() => setActivity(null), 1200);
+          }
+          resetSendButtons();
+        } else if (msg.type === "translation_partial") {
+          showLiveCaption(msg);
+          if (recording) setActivity("Слушаю…", "busy");
+          else setActivity("Перевод по мере речи…", "busy");
+        } else if (msg.type === "stt_partial") {
+          $("text").value = (streamCommitted + " " + msg.text).trim();
+          if (recording) setActivity("Слушаю…", "busy");
+        } else if (msg.type === "stt_final") {
+          streamCommitted = (streamCommitted + " " + msg.text).trim();
+          $("text").value = streamCommitted;
+          if (recording) {
+            setActivity("Слушаю…", "busy");
+          } else {
+            setActivity("Готово", "done");
+            setTimeout(() => setActivity(null), 1200);
+          }
+        } else if (msg.type === "stt_done") {
+          setActivity("Готово", "done");
+          setTimeout(() => setActivity(null), 1200);
+        } else if (msg.type === "error") {
+          resetSendButtons();
+          if (roomConnected) {
+            log(msg.message, "ошибка", "error");
+            setActivity("Ошибка: " + msg.message, "error");
+            setTimeout(() => setActivity(null), 2500);
+          } else {
+            toast(msg.message, "error");
+          }
+          if (recording && streaming &&
+              (msg.message.includes("распознаван") || msg.message.includes("Поток"))) {
+            recBuffers = [];
+            cleanupAudio();
+          }
+        }
+      };
+
+      socket.onclose = () => {
+        if (ws !== socket) return;
+        ws = null;
+        const wasConnected = roomConnected;
+        if (recording) {
+          recBuffers = [];
+          cleanupAudio();
+        }
+        clearAllLiveCaptions();
+        stopRoomPoll();
+        setConnected(false);
+        resetSendButtons();
+        showLobby();
+        refreshRooms(true);
+        if (wasConnected) toast("Соединение с комнатой закрыто", "error");
+      };
+
+      socket.onerror = () => {
+        if (ws !== socket) return;
+        if (!roomConnected) toast("Не удалось подключиться к комнате", "error");
+      };
+    }
+
+    function disconnect() {
+      if (recording) {
+        if (streaming && ws && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(JSON.stringify({
+              type: "audio_stop",
+              participant_id: $("pid").value.trim() || "user1",
+            }));
+          } catch (_) {}
+        }
+        recBuffers = [];
+        cleanupAudio();
+      }
+      if (ws) {
+        const old = ws;
+        ws = null;
+        old.onopen = null;
+        old.onmessage = null;
+        old.onclose = null;
+        old.onerror = null;
+        try { old.close(); } catch (_) {}
+      }
+      clearAllLiveCaptions();
+      stopRoomPoll();
+      setConnected(false);
+      resetSendButtons();
+      showLobby();
+      refreshRooms(true);
+    }
+
+    $("connect").addEventListener("click", () => connect());
+    $("create-room").addEventListener("click", createRoom);
+    $("disconnect").addEventListener("click", disconnect);
+    $("refresh-rooms").addEventListener("click", () => refreshRooms(false));
+    $("copy-invite").addEventListener("click", () => {
+      if (!currentRoom) return;
+      copyText(`${location.origin}/rooms?room=${encodeURIComponent(currentRoom)}`);
+    });
+    $("hero-create").addEventListener("click", () => {
+      activateTab("rooms");
+      setTimeout(() => $("name").focus(), 60);
+    });
+    $("session").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); connect(); }
+    });
+    $("name").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && $("session").value.trim()) { e.preventDefault(); connect(); }
+    });
+
+    /* ---------- Микрофон и потоковая речь в комнате ---------- */
+
     function cleanupAudio() {
       recording = false;
       streaming = false;
@@ -274,7 +1415,7 @@
         micStream = null;
       }
       $("mic").classList.remove("recording");
-      $("rec-status").style.display = "none";
+      $("rec-status").hidden = true;
     }
 
     function flushStreamChunk() {
@@ -299,6 +1440,10 @@
 
     async function startRecording() {
       if (recording || micBusy) return;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        toast("Сначала войдите в комнату", "error");
+        return;
+      }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         toast("Браузер не поддерживает запись с микрофона", "error");
         return;
@@ -311,7 +1456,6 @@
         toast("Нет доступа к микрофону: " + err.message, "error");
         return;
       }
-
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) {
         micStream.getTracks().forEach((t) => t.stop());
@@ -347,7 +1491,7 @@
 
       recording = true;
       $("mic").classList.add("recording");
-      $("rec-status").style.display = "block";
+      $("rec-status").hidden = false;
       if (ws && ws.readyState === WebSocket.OPEN) {
         streaming = true;
         streamCommitted = $("text").value.trim();
@@ -399,13 +1543,12 @@
       form.append("file", blob, "speech.wav");
       const srcLang = $("src").value;
       if (srcLang) form.append("language", srcLang);
-
       setActivity("Распознаю речь…", "busy");
       try {
         const resp = await fetch("/stt", { method: "POST", body: form });
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({}));
-          throw new Error(err.detail || ("HTTP " + resp.status));
+          throw new Error(err.detail || "HTTP " + resp.status);
         }
         const data = await resp.json();
         if (data.text) {
@@ -429,195 +1572,13 @@
     }
 
     function toggleMic() {
-      if (recording) {
-        stopRecording();
-      } else {
-        startRecording();
-      }
-    }
-
-    function log(text, meta, kind) {
-      const logEl = $("log");
-      const empty = logEl.querySelector(".empty");
-      if (empty) empty.remove();
-      const div = document.createElement("div");
-      div.className = "entry" + (kind ? " " + kind : "");
-      if (meta) {
-        const m = document.createElement("div");
-        m.className = "meta";
-        m.textContent = meta;
-        div.appendChild(m);
-      }
-      const t = document.createElement("div");
-      t.className = "text";
-      t.textContent = text;
-      div.appendChild(t);
-      logEl.prepend(div);
-    }
-
-    function showLiveCaption(msg) {
-      const key = msg.from || "anon";
-      let el = liveCaptions.get(key);
-      if (!el) {
-        el = document.createElement("div");
-        el.className = "entry live";
-        const meta = document.createElement("div");
-        meta.className = "meta";
-        const text = document.createElement("div");
-        text.className = "text";
-        el.appendChild(meta);
-        el.appendChild(text);
-        $("log").prepend(el);
-        liveCaptions.set(key, el);
-      }
-      const empty = $("log").querySelector(".empty");
-      if (empty) empty.remove();
-      el.querySelector(".meta").textContent =
-        `… ${msg.author || key} → ${msg.target_lang} · ${msg.original}`;
-      el.querySelector(".text").textContent = msg.text;
-    }
-
-    function clearLiveCaption(from) {
-      const key = from || "anon";
-      const el = liveCaptions.get(key);
-      if (el) {
-        el.remove();
-        liveCaptions.delete(key);
-      }
-    }
-
-    function clearAllLiveCaptions() {
-      for (const el of liveCaptions.values()) el.remove();
-      liveCaptions.clear();
-    }
-
-    function setConnected(on) {
-      $("connect").disabled = on;
-      $("disconnect").disabled = !on;
-      $("speak").disabled = !on;
-      $("question").disabled = !on;
-      $("status").classList.toggle("online", on);
-      $("status-text").textContent = on ? "Подключено" : "Не подключено";
-    }
-
-    function resetSendButtons() {
-      setBusy($("speak"), false);
-      setBusy($("question"), false);
-    }
-
-    function connect() {
-      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-        return;
-      }
-      const session = $("session").value.trim() || "demo";
-      const proto = location.protocol === "https:" ? "wss" : "ws";
-      const socket = new WebSocket(`${proto}://${location.host}/ws/${encodeURIComponent(session)}`);
-      ws = socket;
-      socket.onopen = () => {
-        if (ws !== socket) return;
-        socket.send(JSON.stringify({
-          type: "join",
-          participant_id: $("pid").value.trim() || "user1",
-          name: $("name").value.trim() || "User",
-          language: $("lang").value,
-          role: $("role").value,
-        }));
-        setConnected(true);
-        toast("Подключено к сессии " + session, "success");
-      };
-      socket.onmessage = (ev) => {
-        if (ws !== socket) return;
-        let msg;
-        try { msg = JSON.parse(ev.data); } catch { return; }
-        if (msg.type === "translation") {
-          if (msg.from) clearLiveCaption(msg.from);
-          const author = msg.author ? msg.author + " · " : "";
-          log(msg.text, `${author}→ ${msg.to} · ${msg.target_lang} · оригинал: ${msg.original}`);
-          setActivity("Перевод получен", "done");
-          resetSendButtons();
-          setTimeout(() => setActivity(null), 1200);
-        } else if (msg.type === "translation_partial") {
-          showLiveCaption(msg);
-          setActivity("Перевод по мере речи…", "busy");
-        } else if (msg.type === "stt_partial") {
-          $("text").value = (streamCommitted + " " + msg.text).trim();
-          if (recording) setActivity("Слушаю…", "busy");
-        } else if (msg.type === "stt_final") {
-          streamCommitted = (streamCommitted + " " + msg.text).trim();
-          $("text").value = streamCommitted;
-          if (recording) {
-            setActivity("Слушаю…", "busy");
-          } else {
-            setActivity("Готово", "done");
-            setTimeout(() => setActivity(null), 1200);
-          }
-        } else if (msg.type === "stt_done") {
-          setActivity("Готово", "done");
-          setTimeout(() => setActivity(null), 1200);
-        } else if (msg.type === "error") {
-          log(msg.message, "ошибка", "error");
-          setActivity("Ошибка: " + msg.message, "error");
-          resetSendButtons();
-          if (recording && streaming &&
-              (msg.message.includes("распознаван") || msg.message.includes("Поток"))) {
-            recBuffers = [];
-            cleanupAudio();
-          }
-          setTimeout(() => setActivity(null), 2500);
-        } else if (msg.type === "joined") {
-          log(`Вы вошли как ${msg.participant_id}`, "система", "system");
-        }
-      };
-      socket.onclose = () => {
-        if (ws !== socket) return;
-        ws = null;
-        setConnected(false);
-        resetSendButtons();
-        if (recording) {
-          recBuffers = [];
-          cleanupAudio();
-        }
-        clearAllLiveCaptions();
-        log("Соединение закрыто", "система", "system");
-        setActivity(null);
-      };
-      socket.onerror = () => {
-        if (ws !== socket) return;
-        log("Ошибка WebSocket", "система", "error");
-      };
-    }
-
-    function disconnect() {
-      if (recording) {
-        if (streaming && ws && ws.readyState === WebSocket.OPEN) {
-          try {
-            ws.send(JSON.stringify({
-              type: "audio_stop",
-              participant_id: $("pid").value.trim() || "user1",
-            }));
-          } catch (_) {}
-        }
-        recBuffers = [];
-        cleanupAudio();
-      }
-      if (ws) {
-        const old = ws;
-        ws = null;
-        old.onopen = null;
-        old.onmessage = null;
-        old.onclose = null;
-        old.onerror = null;
-        try { old.close(); } catch (_) {}
-      }
-      clearAllLiveCaptions();
-      setConnected(false);
-      resetSendButtons();
-      setActivity(null);
+      if (recording) stopRecording();
+      else startRecording();
     }
 
     function send(kind) {
       if (!ws || ws.readyState !== WebSocket.OPEN) {
-        toast("Нет подключения к серверу", "error");
+        toast("Нет подключения к комнате", "error");
         return;
       }
       const text = $("text").value.trim();
@@ -632,22 +1593,65 @@
         source_lang: $("src").value,
       }));
       $("text").value = "";
+      streamCommitted = "";
+      log(text, kind === "question" ? "Ваш вопрос" : "Ваша реплика", "own");
       setTimeout(() => {
         if (ws && ws.readyState === WebSocket.OPEN) {
-          setBusy(btn, false);
+          resetSendButtons();
           setActivity("Готово", "done");
           setTimeout(() => setActivity(null), 1200);
         }
       }, 900);
     }
 
-    $("connect").addEventListener("click", connect);
-    $("disconnect").addEventListener("click", disconnect);
     $("speak").addEventListener("click", () => send("speak"));
     $("question").addEventListener("click", () => send("question"));
     $("mic").addEventListener("click", toggleMic);
     $("text").addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send("speak"); }
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        send("speak");
+      }
+    });
+
+    /* ---------- Инициализация ---------- */
+
+    const savedName = localStorage.getItem("translator_name");
+    if (savedName) $("name").value = savedName;
+    let pid = sessionStorage.getItem("translator_pid");
+    if (!pid) {
+      pid = randomId("u");
+      sessionStorage.setItem("translator_pid", pid);
+    }
+    $("pid").value = pid;
+
+    const params = new URLSearchParams(location.search);
+    const roomParam = params.get("room");
+    if (roomParam) $("session").value = roomParam;
+
+    let initialTab = "translate";
+    if (location.pathname === "/rooms" || location.pathname === "/chat" || params.get("tab") === "rooms") {
+      initialTab = "rooms";
+    } else if (params.get("tab") === "ar") {
+      initialTab = "ar";
+    }
+
+    const activeNav = location.pathname === "/rooms" || location.pathname === "/chat" ? "rooms" : "home";
+    document.querySelectorAll("[data-nav]").forEach((a) => {
+      a.classList.toggle("active", a.dataset.nav === activeNav);
+    });
+
+    activateTab(initialTab, { updateUrl: false });
+    refreshRooms(false);
+    roomsTimer = setInterval(() => {
+      if (activeTab === "rooms" && !roomConnected && !document.hidden) refreshRooms(true);
+    }, 5000);
+
+    window.addEventListener("pagehide", () => {
+      try { cleanupQuickAudio(); } catch (_) {}
+      try { cleanupAudio(); } catch (_) {}
+      try { arStopCamera(); } catch (_) {}
+      if (ws) { try { ws.close(); } catch (_) {} }
     });
 
     if ("serviceWorker" in navigator) {

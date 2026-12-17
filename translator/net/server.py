@@ -37,6 +37,7 @@ from typing import Callable, Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from ..history.store import HistoryStore
 from ..translate.base import Translator
@@ -50,6 +51,14 @@ TranslatorFactory = Callable[[], Translator]
 HistoryFactory = Callable[[], HistoryStore]
 STTFactory = Callable[[], object]
 StreamingFactory = Callable[[str, int], object]
+
+
+class TranslateRequest(BaseModel):
+    """Запрос быстрого текстового перевода (без комнаты)."""
+
+    text: str
+    target_lang: str
+    source_lang: Optional[str] = None
 
 
 @dataclass
@@ -149,6 +158,8 @@ def create_app(
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
         @app.get("/", include_in_schema=False)
+        @app.get("/rooms", include_in_schema=False)
+        @app.get("/chat", include_in_schema=False)
         def index() -> FileResponse:
             return FileResponse(_STATIC_DIR / "index.html")
 
@@ -192,6 +203,23 @@ def create_app(
         for target_id, target_lang in routes:
             grouped.setdefault(target_lang, []).append(target_id)
         return grouped
+
+    def _room_snapshot(session: Session) -> dict:
+        """Публичное состояние комнаты для UI (без WebSocket-деталей)."""
+        return {
+            "id": session.session_id,
+            "speaker_id": session.speaker_id,
+            "count": len(session.participants),
+            "participants": [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "language": p.language,
+                    "role": p.role,
+                }
+                for p in session.participants.values()
+            ],
+        }
 
 
     async def _translate_for_routes(
@@ -442,7 +470,11 @@ def create_app(
                         registry.register(session_id, pid, websocket)
                         participant_id = pid
                         await websocket.send_json(
-                            {"type": "joined", "participant_id": pid}
+                            {
+                                "type": "joined",
+                                "participant_id": pid,
+                                "participants": _room_snapshot(session)["participants"],
+                            }
                         )
 
                     elif mtype == "leave":
@@ -710,6 +742,55 @@ def create_app(
                 for b in result.blocks
             ],
         }
+
+    @app.post("/api/translate")
+    async def translate_text(req: TranslateRequest) -> dict:
+        """Быстрый текстовый перевод без подключения к комнате."""
+        text = req.text.strip()
+        target_lang = req.target_lang.strip().lower()
+        source_lang = (req.source_lang or "").strip().lower() or None
+        if not text:
+            raise HTTPException(status_code=400, detail="Пустой текст для перевода")
+        if not target_lang:
+            raise HTTPException(status_code=400, detail="Не указан target_lang")
+        if translator_factory is None:
+            raise HTTPException(status_code=503, detail="Переводчик не настроен")
+        try:
+            translator = _get_translator()
+            result = await asyncio.to_thread(
+                translator.translate,
+                text,
+                target_lang=target_lang,
+                source_lang=source_lang,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Ошибка перевода текста: %s", exc)
+            raise HTTPException(status_code=502, detail=f"Ошибка перевода: {exc}")
+        return {
+            "text": result.text,
+            "original": text,
+            "source_lang": result.source_lang,
+            "target_lang": result.target_lang,
+        }
+
+    @app.get("/api/rooms")
+    def list_rooms() -> dict:
+        """Активные комнаты с участниками (для лобби)."""
+        rooms = [
+            _room_snapshot(session)
+            for session in registry.sessions.values()
+            if session.participants
+        ]
+        rooms.sort(key=lambda r: (-r["count"], r["id"]))
+        return {"rooms": rooms}
+
+    @app.get("/api/rooms/{session_id}")
+    def get_room(session_id: str) -> dict:
+        """Состояние одной активной комнаты (опрос участников)."""
+        session = registry.sessions.get(session_id)
+        if session is None or not session.participants:
+            raise HTTPException(status_code=404, detail="Комната не найдена")
+        return _room_snapshot(session)
 
     @app.get("/sessions/{session_id}/history")
     def get_history(session_id: str, limit: int = 50) -> dict:

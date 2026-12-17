@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0d12" />
+  <meta name="theme-color" content="#0d0f12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Translator AR" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/static/icon.svg" />
@@ -14,99 +15,135 @@
 </head>
 <body>
   <div class="toast-stack" id="toasts"></div>
-  <header class="app-header">
-    <div class="brand">
-      <span class="brand-dot"></span>
-      <span>AR-режим</span>
-    </div>
-    <div id="status" class="status-pill">
-      <span class="dot"></span>
-      <span id="status-text">Камера выключена</span>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Translator AR — на главную">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6.5h9M8.5 4v2.5M6 10.5c1.6 2.4 3.6 4 6 5.2"/>
+            <path d="M12.5 5.5c1.4 4.4 4.2 7.8 8 10.1"/>
+            <path d="M19.5 5.5c-1.2 3.6-3.6 6.6-6.8 8.8"/>
+          </svg>
+        </span>
+        <span class="brand-name">Translator <b>AR</b></span>
+      </a>
+
+      <nav class="top-nav" aria-label="Основная навигация">
+        <a href="/" data-nav="home">Главная</a>
+        <a href="/rooms" data-nav="rooms">Комнаты</a>
+        <a href="/ar" data-nav="ar" class="active">AR-режим</a>
+      </nav>
+
+      <span class="header-note">камера → OCR → перевод</span>
     </div>
   </header>
 
-  <main>
-    <section class="card">
-      <h2 class="card-title">Камера</h2>
-      <div class="video-wrap">
-        <video id="video" autoplay playsinline muted></video>
-        <canvas id="overlay"></canvas>
-      </div>
-      <div class="row" style="margin-top: 12px;">
-        <button id="start" class="primary grow">Включить камеру</button>
-        <button id="stop" class="ghost" disabled>Выключить</button>
-      </div>
+  <main class="page">
+    <section class="hero">
+      <p class="hero-eyebrow">AR-режим · камера и OCR</p>
+      <h1>Наведите камеру на текст.<em>Перевод ляжет поверх него.</em></h1>
+      <p class="hero-lead">
+        Tesseract распознает надписи в кадре на семи языках, MyMemory переведёт их
+        без ключей и регистрации, а результат появится прямо на видео в рамке.
+      </p>
     </section>
 
-    <section class="card">
-      <h2 class="card-title">Распознавание</h2>
-      <div id="activity" class="activity" hidden>
-        <span class="activity-dot"></span>
-        <span id="activity-text">Готово</span>
-      </div>
-      <div class="grid">
-        <div class="field">
-          <label for="target">Перевести на</label>
-          <select id="target">
-            <option value="ru" selected>Русский</option>
-            <option value="en">English</option>
-            <option value="de">Deutsch</option>
-            <option value="fr">Français</option>
-            <option value="es">Español</option>
-            <option value="zh">中文</option>
-            <option value="ja">日本語</option>
-          </select>
+    <section class="workspace" aria-label="AR-распознавание">
+      <div class="workspace-shell">
+        <div class="workspace-head">
+          <span class="workspace-kicker">Распознавание в кадре</span>
         </div>
-        <div class="field">
-          <label for="source">Исходный (OCR)</label>
-          <select id="source">
-            <option value="eng" selected>English</option>
-            <option value="rus">Русский</option>
-            <option value="deu">Deutsch</option>
-            <option value="fra">Français</option>
-            <option value="spa">Español</option>
-            <option value="chi_sim">中文</option>
-            <option value="jpn">日本語</option>
-          </select>
-        </div>
-      </div>
-      <div class="row" style="margin-top: 12px;">
-        <button id="scan" class="primary grow" disabled>Распознать кадр</button>
-        <button id="auto" class="ghost" disabled>Авто</button>
-      </div>
-    </section>
+        <section class="panel">
+          <p class="section-label">Камера</p>
+          <h2 class="section-title">Наведите камеру на надпись</h2>
+          <p class="section-hint">Включите камеру, выберите языки и нажмите «Распознать кадр» или включите авто-режим.</p>
 
-    <section class="card">
-      <h2 class="card-title">Результат</h2>
-      <div id="log">
-        <div class="empty">Наведите камеру на текст и нажмите «Распознать кадр».</div>
+          <div class="ar-grid" style="margin-top: 20px;">
+            <div class="ar-camera">
+              <div class="video-wrap">
+                <video id="ar-video" autoplay playsinline muted></video>
+                <canvas id="ar-overlay"></canvas>
+                <div id="ar-placeholder" class="video-placeholder">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>Камера выключена.<br />Включите её, чтобы переводить текст в кадре.</span>
+                </div>
+              </div>
+              <div class="camera-controls">
+                <button id="ar-start" class="primary" type="button">Включить камеру</button>
+                <button id="ar-stop" class="ghost" type="button" disabled>Выключить</button>
+                <button id="ar-scan" class="ghost" type="button" disabled>Распознать кадр</button>
+                <button id="ar-auto" class="ghost" type="button" disabled>Авто</button>
+              </div>
+            </div>
+
+            <div class="ar-side">
+              <div class="field-grid">
+                <div class="field">
+                  <label for="ar-target">Перевести на</label>
+                  <select id="ar-target">
+                    <option value="ru" selected>Русский</option>
+                    <option value="en">English</option>
+                    <option value="de">Deutsch</option>
+                    <option value="fr">Français</option>
+                    <option value="es">Español</option>
+                    <option value="zh">中文</option>
+                    <option value="ja">日本語</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ar-source">Язык текста в кадре</label>
+                  <select id="ar-source">
+                    <option value="eng" selected>English</option>
+                    <option value="rus">Русский</option>
+                    <option value="deu">Deutsch</option>
+                    <option value="fra">Français</option>
+                    <option value="spa">Español</option>
+                    <option value="chi_sim">中文</option>
+                    <option value="jpn">日本語</option>
+                  </select>
+                </div>
+              </div>
+              <div id="ar-activity" class="activity" hidden>
+                <span class="activity-dot"></span>
+                <span id="ar-activity-text">Готово</span>
+              </div>
+              <div class="side-panel">
+                <div class="side-head">
+                  <h3 class="side-title">Найденный текст</h3>
+                </div>
+                <div id="ar-log" class="log ar-results">
+                  <div class="empty">Наведите камеру на текст и нажмите «Распознать кадр».</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
   </main>
 
-  <nav class="bottom-nav">
-    <a class="nav-item" href="/">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-      <span>Чат</span>
+  <footer class="site-footer">
+    <p>Translator AR · локальное распознавание Vosk · OCR Tesseract · перевод MyMemory</p>
+  </footer>
+
+  <nav class="bottom-nav" aria-label="Мобильная навигация">
+    <a href="/" data-nav="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1Z"/></svg>
+      <span>Главная</span>
     </a>
-    <a class="nav-item active" href="/ar">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    <a href="/rooms" data-nav="rooms">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.6L4 19.5l1.4-4.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>
+      <span>Комнаты</span>
+    </a>
+    <a href="/ar" data-nav="ar" class="active">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><circle cx="12" cy="12" r="3.2"/></svg>
       <span>AR</span>
     </a>
   </nav>
 
   <script>
     const $ = (id) => document.getElementById(id);
-    const video = $("video");
-    const overlay = $("overlay");
-    const ctx = overlay.getContext("2d");
-    let stream = null;
-    let autoTimer = null;
-
-    function setStatus(text, online) {
-      $("status-text").textContent = text;
-      $("status").classList.toggle("online", !!online);
-    }
 
     function toast(text, kind) {
       const stack = $("toasts");
@@ -116,14 +153,26 @@
       stack.appendChild(el);
       setTimeout(() => {
         el.style.opacity = "0";
-        el.style.transform = "translateY(-8px)";
+        el.style.transform = "translateY(-6px)";
         setTimeout(() => el.remove(), 250);
       }, 3200);
     }
 
-    function setActivity(text, kind) {
-      const el = $("activity");
-      const label = $("activity-text");
+    function setBusy(btn, busy) {
+      if (!btn) return;
+      btn.classList.toggle("btn-loading", !!busy);
+      btn.disabled = !!busy;
+    }
+
+    const arVideo = $("ar-video");
+    const arOverlay = $("ar-overlay");
+    const arCtx = arOverlay.getContext("2d");
+    let arStream = null;
+    let arAutoTimer = null;
+
+    function arSetActivity(text, kind) {
+      const el = $("ar-activity");
+      const label = $("ar-activity-text");
       if (!text) {
         el.hidden = true;
         el.classList.remove("busy", "done", "error");
@@ -135,14 +184,8 @@
       label.textContent = text;
     }
 
-    function setBusy(btn, busy) {
-      if (!btn) return;
-      btn.classList.toggle("btn-loading", !!busy);
-      btn.disabled = !!busy;
-    }
-
-    function log(text, meta, kind) {
-      const logEl = $("log");
+    function arLog(text, meta, kind) {
+      const logEl = $("ar-log");
       const empty = logEl.querySelector(".empty");
       if (empty) empty.remove();
       const div = document.createElement("div");
@@ -160,156 +203,162 @@
       logEl.prepend(div);
     }
 
-    async function startCamera() {
+    async function arStartCamera() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         toast("Браузер не поддерживает доступ к камере", "error");
         return;
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        arStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "environment" },
           audio: false,
         });
-        video.srcObject = stream;
-        await video.play();
-        setStatus("Камера включена", true);
-        $("start").disabled = true;
-        $("stop").disabled = false;
-        $("scan").disabled = false;
-        $("auto").disabled = false;
-        toast("Камера включена", "success");
-        setActivity("Слушаю камеру…", "busy");
+        arVideo.srcObject = arStream;
+        await arVideo.play();
+        $("ar-placeholder").hidden = true;
+        $("ar-start").disabled = true;
+        $("ar-stop").disabled = false;
+        $("ar-scan").disabled = false;
+        $("ar-auto").disabled = false;
+        arSetActivity("Камера готова", "done");
+        setTimeout(() => {
+          if ($("ar-activity-text").textContent === "Камера готова") arSetActivity(null);
+        }, 1400);
       } catch (err) {
-        log("Не удалось открыть камеру: " + err.message, "ошибка", "error");
+        arLog("Не удалось открыть камеру: " + err.message, "ошибка", "error");
         toast("Не удалось открыть камеру: " + err.message, "error");
-        setActivity("Камера недоступна", "error");
-        setTimeout(() => setActivity(null), 2500);
+        arSetActivity("Камера недоступна", "error");
+        setTimeout(() => arSetActivity(null), 2500);
       }
     }
 
-    function stopCamera() {
-      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; $("auto").textContent = "Авто"; }
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-        stream = null;
+    function arStopCamera() {
+      if (arAutoTimer) {
+        clearInterval(arAutoTimer);
+        arAutoTimer = null;
+        $("ar-auto").textContent = "Авто";
+        $("ar-auto").classList.remove("active");
       }
-      video.srcObject = null;
-      ctx.clearRect(0, 0, overlay.width, overlay.height);
-      setStatus("Камера выключена", false);
-      $("start").disabled = false;
-      $("stop").disabled = true;
-      $("scan").disabled = true;
-      $("auto").disabled = true;
-      $("auto").classList.remove("active");
-      setActivity(null);
+      if (arStream) {
+        arStream.getTracks().forEach((t) => t.stop());
+        arStream = null;
+      }
+      arVideo.srcObject = null;
+      $("ar-placeholder").hidden = false;
+      arCtx.clearRect(0, 0, arOverlay.width, arOverlay.height);
+      $("ar-start").disabled = false;
+      $("ar-stop").disabled = true;
+      $("ar-scan").disabled = true;
+      $("ar-auto").disabled = true;
+      arSetActivity(null);
     }
 
-    function captureFrame() {
-      const w = video.videoWidth || 640;
-      const h = video.videoHeight || 480;
+    function arCaptureFrame() {
+      const w = arVideo.videoWidth || 640;
+      const h = arVideo.videoHeight || 480;
       const tmp = document.createElement("canvas");
       tmp.width = w;
       tmp.height = h;
-      tmp.getContext("2d").drawImage(video, 0, 0, w, h);
+      tmp.getContext("2d").drawImage(arVideo, 0, 0, w, h);
       return tmp;
     }
 
-    function resizeOverlay() {
-      if (!video.videoWidth) return;
-      const rect = video.getBoundingClientRect();
-      overlay.width = Math.round(rect.width);
-      overlay.height = Math.round(rect.height);
+    function arResizeOverlay() {
+      if (!arVideo.videoWidth) return;
+      const rect = arVideo.getBoundingClientRect();
+      arOverlay.width = Math.round(rect.width);
+      arOverlay.height = Math.round(rect.height);
     }
 
-    function drawOverlay(blocks, scaleX, scaleY) {
-      resizeOverlay();
-      ctx.clearRect(0, 0, overlay.width, overlay.height);
-      ctx.font = "600 14px -apple-system, system-ui, sans-serif";
-      ctx.textBaseline = "top";
+    function arDrawOverlay(blocks, scaleX, scaleY) {
+      arResizeOverlay();
+      arCtx.clearRect(0, 0, arOverlay.width, arOverlay.height);
+      arCtx.font = "600 14px -apple-system, system-ui, sans-serif";
+      arCtx.textBaseline = "top";
       for (const b of blocks) {
         const [x, y, w, h] = b.bbox;
         const sx = x * scaleX, sy = y * scaleY;
         const sw = w * scaleX, sh = h * scaleY;
-        ctx.strokeStyle = "rgba(108, 140, 255, 0.95)";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sx, sy, sw, sh);
+        arCtx.strokeStyle = "rgba(126, 166, 255, 0.95)";
+        arCtx.lineWidth = 2;
+        arCtx.strokeRect(sx, sy, sw, sh);
         const label = b.translated_text || b.original_text;
         const pad = 4;
-        const tw = ctx.measureText(label).width;
-        ctx.fillStyle = "rgba(11, 13, 18, 0.85)";
-        ctx.fillRect(sx, sy - 22, tw + pad * 2, 20);
-        ctx.fillStyle = "#eef1f7";
-        ctx.fillText(label, sx + pad, sy - 20);
+        const tw = arCtx.measureText(label).width;
+        arCtx.fillStyle = "rgba(11, 13, 18, 0.88)";
+        arCtx.fillRect(sx, sy - 22, tw + pad * 2, 20);
+        arCtx.fillStyle = "#f1efe8";
+        arCtx.fillText(label, sx + pad, sy - 20);
       }
     }
 
-    async function scan() {
-      if (!stream) return;
-      const scanBtn = $("scan");
+    async function arScan() {
+      if (!arStream) return;
+      const scanBtn = $("ar-scan");
       setBusy(scanBtn, true);
-      setActivity("Распознаю текст…", "busy");
-      const tmp = captureFrame();
+      arSetActivity("Распознаю текст…", "busy");
+      const tmp = arCaptureFrame();
       const blob = await new Promise((res) => tmp.toBlob(res, "image/jpeg", 0.85));
       const form = new FormData();
       form.append("file", blob, "frame.jpg");
-      form.append("target_lang", $("target").value);
-      form.append("source_lang", $("source").value);
-
+      form.append("target_lang", $("ar-target").value);
+      form.append("source_lang", $("ar-source").value);
       try {
-        setActivity("Перевожу…", "busy");
+        arSetActivity("Перевожу…", "busy");
         const resp = await fetch("/ar/frame", { method: "POST", body: form });
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({}));
-          throw new Error(err.detail || ("HTTP " + resp.status));
+          throw new Error(err.detail || "HTTP " + resp.status);
         }
         const data = await resp.json();
         const blocks = data.blocks || [];
         if (blocks.length === 0) {
-          log("Текст не найден", "OCR", "system");
-          ctx.clearRect(0, 0, overlay.width, overlay.height);
-          setActivity("Текст не найден", "error");
-          setTimeout(() => setActivity(null), 1800);
+          arLog("Текст не найден", "OCR", "system");
+          arCtx.clearRect(0, 0, arOverlay.width, arOverlay.height);
+          arSetActivity("Текст не найден", "error");
+          setTimeout(() => arSetActivity(null), 1800);
           return;
         }
-        const scaleX = overlay.width / tmp.width;
-        const scaleY = overlay.height / tmp.height;
-        drawOverlay(blocks, scaleX, scaleY);
+        const scaleX = arOverlay.width / tmp.width;
+        const scaleY = arOverlay.height / tmp.height;
+        arDrawOverlay(blocks, scaleX, scaleY);
         for (const b of blocks) {
-          log(b.translated_text, `оригинал: ${b.original_text}`, "");
+          arLog(b.translated_text, `оригинал: ${b.original_text}`, "");
         }
-        setActivity(`Готово · ${blocks.length} блок(ов)`, "done");
-        setTimeout(() => setActivity(null), 1500);
+        arSetActivity(`Готово · ${blocks.length} блок(ов)`, "done");
+        setTimeout(() => arSetActivity(null), 1500);
       } catch (err) {
-        log("Ошибка распознавания: " + err.message, "ошибка", "error");
+        arLog("Ошибка распознавания: " + err.message, "ошибка", "error");
         toast("Ошибка распознавания: " + err.message, "error");
-        setActivity("Ошибка распознавания", "error");
-        setTimeout(() => setActivity(null), 2500);
+        arSetActivity("Ошибка распознавания", "error");
+        setTimeout(() => arSetActivity(null), 2500);
       } finally {
         setBusy(scanBtn, false);
       }
     }
 
-    function toggleAuto() {
-      if (autoTimer) {
-        clearInterval(autoTimer);
-        autoTimer = null;
-        $("auto").textContent = "Авто";
-        $("auto").classList.remove("active");
-        setActivity(null);
+    function arToggleAuto() {
+      if (arAutoTimer) {
+        clearInterval(arAutoTimer);
+        arAutoTimer = null;
+        $("ar-auto").textContent = "Авто";
+        $("ar-auto").classList.remove("active");
+        arSetActivity(null);
       } else {
-        autoTimer = setInterval(scan, 2500);
-        $("auto").textContent = "Стоп";
-        $("auto").classList.add("active");
+        arAutoTimer = setInterval(arScan, 2500);
+        $("ar-auto").textContent = "Стоп";
+        $("ar-auto").classList.add("active");
         toast("Авто-режим включён", "success");
       }
     }
 
-    $("start").addEventListener("click", startCamera);
-    $("stop").addEventListener("click", stopCamera);
-    $("scan").addEventListener("click", scan);
-    $("auto").addEventListener("click", toggleAuto);
-    window.addEventListener("resize", resizeOverlay);
-    video.addEventListener("loadedmetadata", resizeOverlay);
+    $("ar-start").addEventListener("click", arStartCamera);
+    $("ar-stop").addEventListener("click", arStopCamera);
+    $("ar-scan").addEventListener("click", arScan);
+    $("ar-auto").addEventListener("click", arToggleAuto);
+    window.addEventListener("resize", arResizeOverlay);
+    arVideo.addEventListener("loadedmetadata", arResizeOverlay);
+    window.addEventListener("pagehide", () => { try { arStopCamera(); } catch (_) {} });
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/static/sw.js").catch(() => {});

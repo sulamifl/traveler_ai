@@ -1,7 +1,9 @@
 // Простой service worker: кэширует статику для офлайн-запуска оболочки.
-const CACHE = "translator-ar-v4";
+const CACHE = "translator-ar-v5";
 const ASSETS = [
   "/",
+  "/rooms",
+  "/chat",
   "/ar",
   "/static/styles.css",
   "/static/index.html",
@@ -31,7 +33,8 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.pathname.startsWith("/ws") || url.pathname.startsWith("/stt") ||
-      url.pathname.startsWith("/ar/frame")) return;
+      url.pathname.startsWith("/ar/frame") || url.pathname.startsWith("/api/") ||
+      url.pathname.startsWith("/sessions/")) return;
 
   event.respondWith(
     caches.match(req).then((cached) => {
